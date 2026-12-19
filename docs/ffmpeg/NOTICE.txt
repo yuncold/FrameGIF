@@ -1,0 +1,24 @@
+帧影 GIF 使用下列开源组件在设备上读取视频、生成调色板和编码 GIF。
+
+FFmpeg 与 FFmpegKit
+
+FFmpeg © the FFmpeg developers
+FFmpegKit © 2018–2022 Taner Sener and contributors
+FFmpegKit Maintained © Jokobee and contributors
+
+本应用动态链接 FFmpeg，使用未经本项目修改的 FFmpegKit Min 8.1.9。库及其使用受 GNU LGPL 第 3 版保护。该版本的 LGPL 引用了 GNU GPL 第 3 版，两份许可全文均随应用提供。库按原样提供，不附带任何担保。
+
+允许修改这些库、用接口兼容的版本重新链接应用，以及为调试上述修改进行逆向工程。应用的配套源码工程含构建步骤。在应用模块中替换以下 Maven 依赖为兼容的自行构建版本，重新构建并以自己的密钥签名即可安装。签名不同时需用新的应用 ID 或先卸载旧版，请先保存重要数据。
+
+dev.ffmpegkit-maintained:ffmpeg-kit-min:8.1.9
+https://repo.maven.apache.org/maven2/dev/ffmpegkit-maintained/ffmpeg-kit-min/8.1.9/
+https://github.com/ffmpegkit-maintained/ffmpeg/releases
+https://github.com/ffmpegkit-maintained/ffmpeg
+https://ffmpeg.org/download.html
+
+smart-exception-java 与 smart-exception-common 0.2.1
+
+© 2020–2022 Taner Sener，采用 BSD 三条款许可证。
+https://github.com/tanersener/smart-exception
+
+上述组件的许可全文随应用离线提供。FFmpegKit 的原始许可及 CPU Features 声明也包含在应用资源中。

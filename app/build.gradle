@@ -1,0 +1,58 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+    id 'org.jetbrains.kotlin.plugin.compose'
+}
+
+android {
+    namespace 'com.yuncold.framegif'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.yuncold.framegif'
+        minSdk 29
+        targetSdk 36
+        versionCode 1
+        versionName '1.0.0'
+        ndk { abiFilters 'arm64-v8a', 'x86_64' }
+    }
+
+    buildFeatures { compose true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    sourceSets.main.assets.srcDir rootProject.file('docs/ffmpeg')
+    packaging {
+        jniLibs {
+            useLegacyPackaging = false
+            keepDebugSymbols += ['**/*.so'] // Already stripped and aligned by the upstream build.
+        }
+        resources.merges += ['META-INF/LICENSE*', 'META-INF/NOTICE*']
+    }
+    buildTypes {
+        release { minifyEnabled false }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core-ktx:1.17.0'
+    implementation 'androidx.activity:activity-compose:1.11.0'
+    implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.9.4'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4'
+    implementation 'androidx.compose.ui:ui:1.9.5'
+    implementation 'androidx.compose.foundation:foundation:1.9.5'
+    implementation 'androidx.compose.animation:animation:1.9.5'
+    implementation 'androidx.compose.material:material-icons-core:1.7.8'
+    implementation 'androidx.compose.material3:material3:1.5.0-alpha08'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
+    implementation 'dev.ffmpegkit-maintained:ffmpeg-kit-min:8.1.9'
+    testImplementation 'junit:junit:4.13.2'
+}

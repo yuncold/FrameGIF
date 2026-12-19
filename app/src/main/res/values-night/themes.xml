@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <bool name="light_system_bar">false</bool>
+    <color name="launch_background">#141219</color>
+    <color name="launch_accent">#CBBEFF</color>
+</resources>

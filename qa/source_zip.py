@@ -1,0 +1,104 @@
+"""Package and verify a reproducible Android Studio source ZIP using an allowlist."""
+import argparse
+import hashlib
+from io import BytesIO
+from pathlib import Path
+import re
+import zipfile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WRAPPER_SHA = '81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f'
+FILES = {
+    '.gitignore', 'README.md', 'build.gradle', 'settings.gradle', 'app/build.gradle', 'gradle.properties',
+    'gradle/wrapper/gradle-wrapper.jar', 'gradle/wrapper/gradle-wrapper.properties', 'gradlew', 'gradlew.bat',
+    'artwork/framegif.png', 'artwork/framegif.svg', 'artwork/render_icon.py',
+    'qa/MediaProbe.kt', 'qa/check_media.py', 'qa/check_apk.py', 'qa/source_zip.py',
+    'docs/BUILD.md', 'docs/ACCEPTANCE.md', 'docs/ffmpeg/NOTICE.txt', 'docs/ffmpeg/BSD-3-Clause.txt',
+    'docs/ffmpeg/GPL-3.0.txt', 'docs/ffmpeg/LGPL-3.0.txt',
+}
+SOURCES = {
+    'app/src/main/AndroidManifest.xml', 'app/src/main/java/com/yuncold/framegif/MainActivity.kt',
+    'app/src/main/java/com/yuncold/framegif/engine/GifEngine.kt', 'app/src/main/java/com/yuncold/framegif/engine/GifCommands.kt',
+    'app/src/main/java/com/yuncold/framegif/queue/ConversionService.kt', 'app/src/main/java/com/yuncold/framegif/ui/Theme.kt',
+    'app/src/main/java/com/yuncold/framegif/editor/EditorScreen.kt', 'app/src/main/res/values/strings.xml',
+    'app/src/test/java/com/yuncold/framegif/engine/GifSettingsTest.kt', 'app/src/test/java/com/yuncold/framegif/editor/BatchTest.kt',
+}
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def contents():
+    names = FILES.copy()
+    for path in (ROOT / 'app/src').rglob('*'):
+        relative = path.relative_to(ROOT)
+        if path.is_symlink() or path.resolve() != path:
+            raise ValueError('Link in source tree: ' + str(relative))
+        if path.is_dir():
+            continue
+        if (relative.parts[2] not in ('main', 'test') or any(p.startswith('.') for p in relative.parts)
+                or path.suffix not in ('.xml', '.kt', '.java', '.png', '.webp')):
+            raise ValueError('Review additional source: ' + str(relative))
+        names.add(relative.as_posix())
+    if not SOURCES <= names:
+        raise ValueError(f'Incomplete source set: {SOURCES - names}')
+    selected = {}
+    for relative in sorted(names):
+        path = ROOT / relative
+        if path.resolve() != path or not path.is_file():
+            raise ValueError('Missing file or unexpected link: ' + relative)
+        data = path.read_bytes()
+        if relative.endswith('.jar') and digest(data) != WRAPPER_SHA:
+            raise ValueError('Gradle Wrapper SHA-256 does not match pinned 8.13')
+        if path.suffix not in ('.jar', '.png', '.webp'):
+            text = data.decode('utf-8')
+            if re.search(r'-{5}BEGIN\s+[^\r\n]*PRIVATE KEY-{5}|(?:storePassword|keyPassword|apiKey)\s*[=:]\s*\S', text, re.I):
+                raise ValueError('Review possible secret in ' + relative)
+        selected['FrameGIF/' + relative] = data
+    for name, data in selected.items():
+        if name.endswith('.md'):
+            for link in re.findall(r'\]\(([^)]+)\)', data.decode('utf-8')):
+                if not link.startswith(('https://', '#')) and (Path(name).parent / link).as_posix() not in selected:
+                    raise ValueError('Broken relative Markdown link in ' + name)
+    return selected
+
+
+def make_zip(selected):
+    output = BytesIO()
+    with zipfile.ZipFile(output, 'w') as z:
+        for name, data in selected.items():
+            entry = zipfile.ZipInfo(name)  # fixed ZIP timestamp, stable output independent of local paths
+            entry.create_system = 3
+            entry.external_attr = (0o100755 if name == 'FrameGIF/gradlew' else 0o100644) << 16
+            z.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+    packed = output.getvalue()
+    with zipfile.ZipFile(BytesIO(packed)) as z:
+        if z.testzip() or z.namelist() != list(selected) or any(z.read(n) != v for n, v in selected.items()):
+            raise ValueError('ZIP contents differ from source')
+    return packed
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--check', action='store_true', help='build in memory and check without writing')
+    args = parser.parse_args()
+    selected = contents()
+    payload = make_zip(selected)
+    target = ROOT / 'dist' / f'FrameGIF-1.0.0-source-{digest(payload)[:12]}.zip'
+    if target.resolve() != target:
+        raise ValueError('Output path is redirected')
+    if not args.check:
+        target.parent.mkdir(exist_ok=True)
+        if not target.exists():
+            with target.open('xb') as out:
+                out.write(payload)
+        if target.read_bytes() != payload:
+            raise ValueError('Output differs from verified source archive')
+    print(f'{len(selected)} files, {len(payload)} bytes, SHA256 {digest(payload)}')
+    print('Checked in memory' if args.check else target.relative_to(ROOT))
+
+
+if __name__ == '__main__':
+    main()
