@@ -1,3 +1,6 @@
+// Copyright © 2026 yuncold
+// SPDX-License-Identifier: GPL-3.0-only
+
 package com.yuncold.framegif.ui
 
 import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection

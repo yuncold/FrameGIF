@@ -1,3 +1,6 @@
+// Copyright © 2026 yuncold
+// SPDX-License-Identifier: GPL-3.0-only
+
 package com.yuncold.framegif.ui
 
 import android.content.Intent
@@ -58,9 +61,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private enum class Document(val title: String, val asset: String) {
-    Notice("组件与版权声明", "NOTICE.txt"),
+    Project("FrameGIF 项目 · GPL-3.0-only", "GPL-3.0.txt"),
+    Notice("第三方组件与版权声明", "NOTICE.txt"),
     Lgpl("GNU LGPL 第 3 版", "LGPL-3.0.txt"),
-    Gpl("GNU GPL 第 3 版", "GPL-3.0.txt"),
     Bsd("BSD 三条款许可", "BSD-3-Clause.txt"),
 }
 
@@ -217,8 +220,16 @@ private fun DocumentView(document: Document) {
     val paragraphs by produceState<List<String>?>(initialValue = null, document) {
         value = withContext(Dispatchers.IO) {
             runCatching {
-                assets.open(document.asset).bufferedReader().use { it.readText() }
+                val text = assets.open(document.asset).bufferedReader().use { it.readText() }
                     .replace("\r\n", "\n").split("\n\n")
+                if (document == Document.Project) {
+                    listOf(
+                        "FrameGIF · 帧影 GIF\nCopyright © 2026 yuncold",
+                        "本项目采用 GNU 通用公共许可证第 3 版（GPL-3.0-only）。" +
+                            "第三方组件按各自的许可证分发。",
+                        "项目源码\nhttps://github.com/yuncold/FrameGIF",
+                    ) + text
+                } else text
             }.getOrElse { listOf("无法读取许可文本") }
         }
     }
