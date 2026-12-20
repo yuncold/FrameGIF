@@ -26,11 +26,14 @@ internal class SourcePlayer(private val video: ImportedVideo, initialPosition: L
     var position by mutableLongStateOf(initialPosition)
         private set
 
+    var scrubbing by mutableStateOf(false)
+        private set
     private var startMs = initialPosition
     private var endMs = video.info.durationMs
     private var decoder: Decoder? = null
     private var seekGeneration = 0L
     private val main = Handler(Looper.getMainLooper())
+    private val settle = Runnable { finishScrub() }
     private val noPicture = Runnable {
         if (decoder != null) {
             mode = PreviewMode.STILL
@@ -68,11 +71,18 @@ internal class SourcePlayer(private val video: ImportedVideo, initialPosition: L
         }
     }
 
-    fun seek(ms: Long) {
+    fun seek(ms: Long, dragging: Boolean = false) {
+        main.removeCallbacks(settle)
         playing = false
+        scrubbing = dragging
         position = ms.coerceIn(0L, video.info.durationMs - 1)
-        seekGeneration++
-        decoder?.seek(position, seekGeneration)
+        decoder?.seek(position, ++seekGeneration, dragging)
+        // Also refine if a pointer stops moving or the gesture gets cancelled.
+        if (dragging) main.postDelayed(settle, 100L)
+    }
+
+    fun finishScrub() {
+        if (scrubbing) seek(position)
     }
 
     fun toggle() {
@@ -81,17 +91,22 @@ internal class SourcePlayer(private val video: ImportedVideo, initialPosition: L
             pause()
             return
         }
-        if (position < startMs || position >= endMs - 1L) seek(startMs)
+        main.removeCallbacks(settle)
+        scrubbing = false
+        if (position < startMs || position >= endMs - 1L) position = startMs
         playing = true
         decoder?.play(position, endMs, ++seekGeneration)
     }
 
     fun pause() {
+        finishScrub()
         playing = false
         decoder?.pause(++seekGeneration)
     }
 
     fun release() {
+        main.removeCallbacks(settle)
+        scrubbing = false
         main.removeCallbacks(noPicture)
         playing = false
         decoder?.close()
@@ -108,6 +123,8 @@ internal class SourcePlayer(private val video: ImportedVideo, initialPosition: L
         private var running = false
         private var generation = seekGeneration
         private var requested = position
+        private var playAfterSeek = false
+        private val seeks = PreviewSeeks(requested)
         private var stopAt = endMs
 
         private fun report(block: () -> Unit) {
@@ -123,8 +140,30 @@ internal class SourcePlayer(private val video: ImportedVideo, initialPosition: L
             }
         }
 
-        private val performSeek = Runnable {
-            if (prepared) withMedia { it.seekTo(requested, MediaPlayer.SEEK_CLOSEST) }
+        private val seekTimeout = Runnable { failed() }
+
+        private fun dispatch(target: PreviewSeeks.Target?) {
+            if (target == null) return
+            withMedia {
+                val mode = if (target.syncOnly) MediaPlayer.SEEK_CLOSEST_SYNC else MediaPlayer.SEEK_CLOSEST
+                it.seekTo(target.ms, mode)
+                worker.postDelayed(seekTimeout, 5_000L)
+            }
+        }
+
+        private fun seekCompleted() {
+            worker.removeCallbacks(seekTimeout)
+            val next = seeks.complete()
+            if (next != null) {
+                dispatch(next)
+            } else if (playAfterSeek) {
+                playAfterSeek = false
+                withMedia {
+                    it.start()
+                    running = true
+                    worker.post(tick)
+                }
+            }
         }
 
         private val tick = object : Runnable {
@@ -151,13 +190,14 @@ internal class SourcePlayer(private val video: ImportedVideo, initialPosition: L
                     media = mp
                     mp.setOnErrorListener { _, _, _ -> failed(); true }
                     mp.setOnCompletionListener { if (running) finishPreview() }
+                    mp.setOnSeekCompleteListener { if (media === it) seekCompleted() }
                     mp.setOnPreparedListener { player ->
                         if (media === player) withMedia {
                             if (player.trackInfo.none { it.trackType == MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_VIDEO }) {
                                 failed()
                             } else {
                                 prepared = true
-                                performSeek.run()
+                                dispatch(seeks.request(requested, dragging = false))
                                 report { mode = PreviewMode.VIDEO }
                             }
                         }
@@ -195,16 +235,15 @@ internal class SourcePlayer(private val video: ImportedVideo, initialPosition: L
             worker.post { stopAt = end }
         }
 
-        fun seek(ms: Long, stamp: Long) {
+        fun seek(ms: Long, stamp: Long, dragging: Boolean) {
             worker.post {
                 if (running) withMedia { it.pause() }
                 running = false
+                playAfterSeek = false
                 worker.removeCallbacks(tick)
                 generation = stamp
                 requested = ms
-                worker.removeCallbacks(performSeek)
-                // Coalesce rapid slider updates into a single accurate seek.
-                worker.postDelayed(performSeek, 45)
+                if (prepared) dispatch(seeks.request(ms, dragging))
             }
         }
 
@@ -213,19 +252,15 @@ internal class SourcePlayer(private val video: ImportedVideo, initialPosition: L
                 generation = stamp
                 stopAt = end
                 requested = ms
-                worker.removeCallbacks(performSeek)
                 worker.removeCallbacks(tick)
-                withMedia {
-                    it.seekTo(ms, MediaPlayer.SEEK_CLOSEST)
-                    it.start()
-                    running = true
-                    worker.postDelayed(tick, 50)
-                }
+                playAfterSeek = true
+                dispatch(seeks.request(ms, dragging = false))
             }
         }
 
         fun pause(stamp: Long) {
             worker.post {
+                playAfterSeek = false
                 generation = stamp
                 if (running) withMedia { it.pause() }
                 running = false

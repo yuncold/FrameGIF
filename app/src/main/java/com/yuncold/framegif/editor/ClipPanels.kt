@@ -34,10 +34,10 @@ internal fun ClipPanel(
     val duration = info.durationMs
     val start = options.startMs
     val end = options.endMs ?: duration
-    fun applyRange(from: Long, to: Long, moveStart: Boolean) {
+    fun applyRange(from: Long, to: Long, moveStart: Boolean, dragging: Boolean = false) {
         if (from !in 0 until to || to > duration) return
         update(options.copy(startMs = from, endMs = to.takeIf { it != duration }))
-        player.seek(if (moveStart) from else to - 1)
+        player.seek(if (moveStart) from else to - 1, dragging)
     }
     Panel("截取片段", "已选 ${decimal((end - start) / 1000.0)} 秒 · 点时间可精确输入") {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -52,15 +52,16 @@ internal fun ClipPanel(
                 val movingStart = abs(range.start - startFraction) > abs(range.endInclusive - endFraction)
                 if (movingStart) {
                     val value = (range.start * duration.toDouble()).roundToLong().coerceIn(0, end - 1)
-                    applyRange(value, end, true)
+                    applyRange(value, end, true, dragging = true)
                 } else {
                     val value = (range.endInclusive * duration.toDouble()).roundToLong().coerceIn(start + 1, duration)
-                    applyRange(start, value, false)
+                    applyRange(start, value, false, dragging = true)
                 }
             },
+            onValueChangeFinished = player::finishScrub,
             modifier = Modifier.fillMaxWidth(),
         )
-        MarkButtons(player, start, end, ::applyRange)
+        MarkButtons(player, start, end) { from, to, startMoved -> applyRange(from, to, startMoved) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = { applyRange(0L, duration, true) }) { Text("选取全片") }
             if (duration > 5000L) {

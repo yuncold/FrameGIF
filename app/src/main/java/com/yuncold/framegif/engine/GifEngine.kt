@@ -82,7 +82,7 @@ object GifEngine {
                         "-ss", GifCommands.seconds(at), "-threads", "2", "-i", path,
                         "-map", GifCommands.stream(info), "-an", "-sn", "-dn", "-frames:v", "1",
                         "-vf", "scale=$w:$h:flags=bilinear,setsar=1", "-threads", "1", "-c:v", "png",
-                        "-f", "image2", "-update", "1", image.absolutePath,
+                        "-compression_level", "1", "-f", "image2", "-update", "1", image.absolutePath,
                     )
                 NativeVideo.encode(args, preview = true)
                 currentCoroutineContext().ensureActive()

@@ -61,8 +61,7 @@ import com.yuncold.framegif.queue.ImportedVideo
 import com.yuncold.framegif.ui.Settle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToLong
 
@@ -149,7 +148,8 @@ private fun PreviewTransport(player: SourcePlayer, duration: Long, end: Long) {
         }
         Slider(
             value = (pos.toDouble() / duration).toFloat().coerceIn(0f, 1f),
-            onValueChange = { player.seek((it * duration.toDouble()).roundToLong()) },
+            onValueChange = { player.seek((it * duration.toDouble()).roundToLong(), dragging = true) },
+            onValueChangeFinished = player::finishScrub,
             modifier = Modifier.weight(1f),
         )
         Column(horizontalAlignment = Alignment.End) {
@@ -195,19 +195,25 @@ private fun StillPreview(video: ImportedVideo, player: SourcePlayer) {
     var frame by remember(video.id) { mutableStateOf<Bitmap?>(null) }
     var error by remember(video.id) { mutableStateOf(false) }
     LaunchedEffect(player) {
-        snapshotFlow { player.position }.collectLatest { requested ->
-            delay(220)
+        // Let one extraction finish even if more positions arrive, then take the latest.
+        snapshotFlow { player.position to player.scrubbing }.conflate().collect { (requested, dragging) ->
             val bitmap = try {
                 withContext(Dispatchers.IO) {
-                    GifEngine.previewFrame(context, video.uri, requested.coerceAtMost(video.info.durationMs - 1))
+                    GifEngine.previewFrame(
+                        context, video.uri, requested.coerceAtMost(video.info.durationMs - 1),
+                        maxSize = if (dragging) 480 else 960,
+                    )
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 null
             }
-            error = bitmap == null
-            frame = bitmap
+            if (!player.scrubbing && (dragging || requested != player.position)) return@collect
+            if (bitmap != null || !player.scrubbing) {
+                error = bitmap == null
+                frame = bitmap
+            }
         }
     }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
