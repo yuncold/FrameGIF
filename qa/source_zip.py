@@ -18,7 +18,7 @@ FILES = {
     'gradle/wrapper/gradle-wrapper.jar', 'gradle/wrapper/gradle-wrapper.properties', 'gradlew', 'gradlew.bat',
     'artwork/framegif.png', 'artwork/framegif.svg', 'artwork/render_icon.py',
     'qa/MediaProbe.kt', 'qa/check_media.py', 'qa/check_apk.py', 'qa/source_zip.py',
-    'docs/BUILD.md', 'docs/ACCEPTANCE.md', 'docs/ffmpeg/NOTICE.txt', 'docs/ffmpeg/BSD-3-Clause.txt',
+    'docs/BUILD.md', 'docs/ACCEPTANCE.md', 'docs/USAGE.md', 'docs/ffmpeg/NOTICE.txt', 'docs/ffmpeg/BSD-3-Clause.txt',
     'docs/ffmpeg/GPL-3.0.txt', 'docs/ffmpeg/LGPL-3.0.txt',
 }
 SOURCES = {

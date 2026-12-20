@@ -1,5 +1,16 @@
 # 构建与签名
 
+## 目录结构
+
+| 目录 | 内容 |
+| --- | --- |
+| `app/src/main/` | [界面](../app/src/main/java/com/yuncold/framegif/ui/FrameGifApp.kt)、[编辑器](../app/src/main/java/com/yuncold/framegif/editor/EditorScreen.kt)、[转码引擎](../app/src/main/java/com/yuncold/framegif/engine/GifEngine.kt)和[任务队列](../app/src/main/java/com/yuncold/framegif/queue/ConversionQueue.kt) |
+| `app/src/test/` | 预览定位、导出参数、视频信息缓存、批量编辑和动效的 JVM 单元测试 |
+| `qa/` | [合成视频转换测试](../qa/check_media.py)、[安装包检查](../qa/check_apk.py)和[源码打包](../qa/source_zip.py) |
+| `artwork/` | [图标源文件](../artwork/framegif.svg)、预览和生成脚本 |
+| `docs/` | 构建指南、[验收报告](ACCEPTANCE.md)和第三方组件声明 |
+| `.github/workflows/` | [自动检查](../.github/workflows/ci.yml)和[标签发布](../.github/workflows/release.yml) |
+
 ## 普通开发环境
 
 1. 克隆项目或解压源码 ZIP，在 Android Studio 中打开项目根目录，目录应直接包含 `settings.gradle` 和 `gradlew`。选择兼容 Android Gradle Plugin 8.11.1 的 Android Studio，将 Gradle JDK 指向 JDK 17。
@@ -26,8 +37,8 @@ Release 输出到 `app/build/outputs/apk/release/app-<abi>-release-unsigned.apk`
 ```sh
 python3 qa/check_apk.py --unsigned --abi arm64-v8a
 python3 qa/check_apk.py --unsigned --abi x86_64
-python3 qa/check_apk.py --abi arm64-v8a --tag v1.0.1 dist/FrameGIF-1.0.1-arm64-v8a.apk
-python3 qa/check_apk.py --abi x86_64 --tag v1.0.1 dist/FrameGIF-1.0.1-x86_64.apk
+python3 qa/check_apk.py --abi arm64-v8a --tag v1.0.2 dist/FrameGIF-1.0.2-arm64-v8a.apk
+python3 qa/check_apk.py --abi x86_64 --tag v1.0.2 dist/FrameGIF-1.0.2-x86_64.apk
 ```
 
 ## GitHub Actions
