@@ -3,6 +3,7 @@ import argparse
 import hashlib
 from io import BytesIO
 from pathlib import Path
+import posixpath
 import re
 import zipfile
 
@@ -10,7 +11,10 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 WRAPPER_SHA = '81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f'
 FILES = {
-    '.gitignore', 'README.md', 'build.gradle', 'settings.gradle', 'app/build.gradle', 'gradle.properties',
+    '.gitignore', 'LICENSE', 'README.md', 'build.gradle', 'settings.gradle', 'app/build.gradle', 'gradle.properties',
+    'app/proguard-rules.pro', '.github/workflows/ci.yml', '.github/workflows/release.yml',
+    'docs/screenshots/home.webp', 'docs/screenshots/trim.webp', 'docs/screenshots/quality.webp',
+    'docs/screenshots/playback.webp', 'docs/screenshots/queue.webp', 'docs/screenshots/works.webp',
     'gradle/wrapper/gradle-wrapper.jar', 'gradle/wrapper/gradle-wrapper.properties', 'gradlew', 'gradlew.bat',
     'artwork/framegif.png', 'artwork/framegif.svg', 'artwork/render_icon.py',
     'qa/MediaProbe.kt', 'qa/check_media.py', 'qa/check_apk.py', 'qa/source_zip.py',
@@ -59,9 +63,12 @@ def contents():
         selected['FrameGIF/' + relative] = data
     for name, data in selected.items():
         if name.endswith('.md'):
-            for link in re.findall(r'\]\(([^)]+)\)', data.decode('utf-8')):
-                if not link.startswith(('https://', '#')) and (Path(name).parent / link).as_posix() not in selected:
-                    raise ValueError('Broken relative Markdown link in ' + name)
+            for link in re.findall(r'(?:\]\(|(?:src|href)=")([^")]+)', data.decode('utf-8')):
+                if link.startswith(('https://', '#')):
+                    continue
+                target = posixpath.normpath(posixpath.join(posixpath.dirname(name), link))
+                if target not in selected:
+                    raise ValueError(f'Broken relative Markdown link in {name}: {link}')
     return selected
 
 
@@ -86,7 +93,8 @@ def main():
     args = parser.parse_args()
     selected = contents()
     payload = make_zip(selected)
-    target = ROOT / 'dist' / f'FrameGIF-1.0.0-source-{digest(payload)[:12]}.zip'
+    version = re.search(rb"versionName\s+'([0-9.]+)'", selected['FrameGIF/app/build.gradle'])[1].decode()
+    target = ROOT / 'dist' / f'FrameGIF-{version}-source-{digest(payload)[:12]}.zip'
     if target.resolve() != target:
         raise ValueError('Output path is redirected')
     if not args.check:

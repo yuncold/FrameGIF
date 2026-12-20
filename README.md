@@ -7,7 +7,8 @@
 <p align="center">在 Android 上把视频批量转成 GIF。全程离线，无需账号。</p>
 
 <p align="center">
-  <strong><a href="https://github.com/yuncold/FrameGIF/releases/download/v1.0.0/FrameGIF-1.0.0-speed.apk">下载 APK · v1.0.0</a></strong> &nbsp;·&nbsp;
+  <strong><a href="https://github.com/yuncold/FrameGIF/releases/download/v1.0.1/FrameGIF-1.0.1-arm64-v8a.apk">下载安卓版 · ARM64</a></strong> &nbsp;·&nbsp;
+  <a href="https://github.com/yuncold/FrameGIF/releases/download/v1.0.1/FrameGIF-1.0.1-x86_64.apk">x86_64</a> &nbsp;·&nbsp;
   <a href="https://github.com/yuncold/FrameGIF/releases">全部版本</a> &nbsp;·&nbsp;
   <a href="docs/BUILD.md">构建指南</a> &nbsp;·&nbsp;
   <a href="https://github.com/yuncold/FrameGIF/issues">反馈问题</a>
@@ -18,22 +19,39 @@
 - **Material Design 3（MD3）**　采用 Material 3 Expressive 组件，深浅主题可跟随系统。Android 12 及以上支持从壁纸动态取色。
 - **界面动效**　底栏切页时画面左右滑动，设置页从齿轮按钮展开。切换主题时，新配色从点选的位置向外扩散。
 - **本地转换**　视频解码、调色和 GIF 编码都在设备上完成，无需上传素材，应用也不申请联网权限。
-- **片段编辑**　精确输入起止时间，自由裁剪画面。支持变速、倒放和往返播放，还可以指定循环次数。
+- **片段编辑**　拖动进度条或截取手柄时持续预览，松手后精确定位。支持自由裁剪、变速、倒放和往返播放。
 - **批量导出**　多段视频可以共用一套画质设置，同时保留各自的截取范围和裁剪框。导出任务可在后台排队执行。
 - **按需压缩**　可选「小体积」「均衡」「高清」三档预设，也可指定目标体积，让应用自动调整尺寸、帧率和色数。
 
-## 安装
+## 下载与安装
 
-适用于 **Android 10 及以上** 的 64 位设备（`arm64-v8a`、`x86_64`）。从[最新发布页](https://github.com/yuncold/FrameGIF/releases/latest)的 **Assets** 下载 APK，在手机上打开后按提示安装。
+支持 Android 10 及以上的 64 位设备。**大多数手机和平板请选择 ARM64**，只需安装与设备匹配的一个 APK。
+
+| v1.0.1 安装包 | 适用设备 | 下载大小 |
+| --- | --- | ---: |
+| [arm64-v8a](https://github.com/yuncold/FrameGIF/releases/download/v1.0.1/FrameGIF-1.0.1-arm64-v8a.apk) | 64 位 ARM 手机、平板和模拟器 | 9.84 MB |
+| [x86_64](https://github.com/yuncold/FrameGIF/releases/download/v1.0.1/FrameGIF-1.0.1-x86_64.apk) | x86_64 安卓模拟器及兼容设备 | 10.26 MB |
+
+在设备上打开 APK，按系统提示安装。正在使用官方 v1.0.0 的用户可直接覆盖安装。也可前往[最新发布页](https://github.com/yuncold/FrameGIF/releases/latest)查看所有附件。
 
 <details>
-<summary>查看 v1.0.0 安装包校验信息</summary>
+<summary>查看应用 ID 和 SHA-256 校验值</summary>
 
-- 应用 ID 为 `com.yuncold.framegif`
-- 文件名为 `FrameGIF-1.0.0-speed.apk`
-- SHA-256 校验值为 `825cdcb85465b033af07a799759799ac54478687e3f2e40929112da23ab2e4c1`
+- 应用 ID 为 `com.yuncold.framegif`，版本号为 `1.0.1`，版本代码为 `2`。
+- arm64-v8a　`afd778bfc74546fa8bd81c25e1773a79748d5c2bad04fd3bd397b1447ff2b456`
+- x86_64　`8764d8c36fb8bae4f5dc5a1d893f9c960cdb78de42b066483a57eecf6a2ca176`
 
 </details>
+
+## 实机界面
+
+| 创作 | 转换队列 | 我的作品 |
+| :---: | :---: | :---: |
+| ![创作首页与视频选择入口](docs/screenshots/home.webp) | ![转换队列](docs/screenshots/queue.webp) | ![我的作品](docs/screenshots/works.webp) |
+
+| 截取片段 | 播放设置 | 画质与压缩 |
+| :---: | :---: | :---: |
+| ![原片预览、进度条与截取范围](docs/screenshots/trim.webp) | ![帧率、速度、方向与循环次数](docs/screenshots/playback.webp) | ![目标体积、色数与调色板](docs/screenshots/quality.webp) |
 
 ## 快速制作
 
@@ -111,7 +129,9 @@ cd FrameGIF
 .\gradlew.bat :app:testReleaseUnitTest :app:assembleDebug
 ```
 
-调试版输出到 `app/build/outputs/apk/debug/app-debug.apk`。发布版需要自行签名。详细步骤见[构建、签名与媒体测试](docs/BUILD.md)。
+调试版按架构输出到 `app/build/outputs/apk/debug/`。发布版开启 R8、资源缩减及 DEX 和原生库压缩，需自行签名。详见[构建与签名指南](docs/BUILD.md)。
+
+[GitHub Actions](https://github.com/yuncold/FrameGIF/actions) 在推送和提交 PR 时运行单元测试、Lint 和双架构构建检查。推送版本标签后，检查通过才会生成发布草稿。
 
 <details>
 <summary>项目结构与验证入口</summary>
@@ -119,12 +139,11 @@ cd FrameGIF
 | 目录 | 内容 |
 | --- | --- |
 | `app/src/main/` | [界面](app/src/main/java/com/yuncold/framegif/ui/FrameGifApp.kt)、[编辑器](app/src/main/java/com/yuncold/framegif/editor/EditorScreen.kt)、[转码引擎](app/src/main/java/com/yuncold/framegif/engine/GifEngine.kt)和[任务队列](app/src/main/java/com/yuncold/framegif/queue/ConversionQueue.kt) |
-| `app/src/test/` | 导出参数、视频信息缓存、批量编辑和动效的 JVM 单元测试 |
+| `app/src/test/` | 预览定位、导出参数、视频信息缓存、批量编辑和动效的 JVM 单元测试 |
 | `qa/` | [合成视频转换测试](qa/check_media.py)、[安装包检查](qa/check_apk.py)和[源码打包](qa/source_zip.py) |
 | `artwork/` | [图标源文件](artwork/framegif.svg)、预览和生成脚本 |
-| `docs/` | 构建指南、[早期验收记录](docs/ACCEPTANCE.md)和第三方组件声明 |
-
-v1.0.0 发布前通过 32 项单元测试，两版桌面 FFmpeg 各通过 16 项合成视频转换测试。已检查 APK 签名和原生库的 16 KiB 对齐。
+| `docs/` | 构建指南、[验收报告](docs/ACCEPTANCE.md)和第三方组件声明 |
+| `.github/workflows/` | [自动检查](.github/workflows/ci.yml)和[标签发布](.github/workflows/release.yml) |
 
 </details>
 
@@ -166,45 +185,10 @@ v1.0.0 发布前通过 32 项单元测试，两版桌面 FFmpeg 各通过 16 项
 
 ## 许可证与第三方组件
 
-项目许可证见 [GNU GPL v3](https://github.com/yuncold/FrameGIF/blob/main/LICENSE)。
+项目许可证见 [GNU GPL v3](LICENSE)。
 
 本应用动态链接 [FFmpegKit Min 8.1.9](https://repo.maven.apache.org/maven2/dev/ffmpegkit-maintained/ffmpeg-kit-min/8.1.9/) 和 FFmpeg，按 LGPL v3 提供对应声明、替换与重新链接说明。
 
 smart-exception 0.2.1 使用 BSD 三条款。详见[随包说明](docs/ffmpeg/NOTICE.txt)、[LGPL v3](docs/ffmpeg/LGPL-3.0.txt)、[GPL v3](docs/ffmpeg/GPL-3.0.txt) 和 [BSD 三条款](docs/ffmpeg/BSD-3-Clause.txt)。
 
 Kotlin、kotlinx.coroutines、AndroidX、Compose、Material 3 等采用 Apache License 2.0。JUnit 4 仅用于测试。主机合成样片使用的独立 FFmpeg 工具不随应用或源码 ZIP 分发。
-
-## 更新说明
-
-[v1.0.0 发布说明与安装包](https://github.com/yuncold/FrameGIF/releases/tag/v1.0.0)
-
-<details>
-<summary>查看 v1.0.0 的开发记录</summary>
-
-记录时区：Asia/Shanghai（UTC+08:00）
-
-帧影 GIF-1.0.0-2026/12/14 08:21:03-实现离线视频转 GIF、片段与画面编辑、调色压缩、批量队列及作品管理，修复帧率选项冲突与片尾不足一帧时的取帧，完成 9 项 JVM 单测和 14 项主机合成片转换验证。
-
-帧影 GIF-1.0.0-2026/12/14 08:32:31-完成发布构建和 v2、v3 签名验证，复核 22 个原生库及 79 个 ELF 加载段的 16 KiB 对齐。主机 FFmpeg 8.1.3 复测 14 项全部通过，补齐构建说明与验收报告。
-
-帧影 GIF-1.0.0-2026/12/14 09:01:30-整理跨平台开发交接资料、公开对话与测试证据。
-
-帧影 GIF-1.0.0-2026/12/19 13:57:29-包名改为 com.yuncold.framegif，合并短片调色与编码，按设备和视频尺寸调整线程数，补充缓存边界测试并使用新密钥签署和验证 Release APK。
-
-帧影 GIF-1.0.0-2026/12/19 14:10:31-增加首页分层动效、导航和编辑面板过渡、播放键形变、裁剪辅助线、队列完成反馈和作品预览动画，复用上版密钥签署动效版。15 项单测通过，lint 无新增警告。
-
-帧影 GIF-1.0.0-2026/12/19 14:20:20-底栏切页改为左右同步平移，设置页从各页齿轮中心圆形展开并在返回时收回。18 项单测通过，lint 无新增警告，导航动效版 APK 已验签。
-
-帧影 GIF-1.0.0-2026/12/19 14:24:34-移除首页和空列表插画中的进度条与圆点动画，居中播放图标。18 项单测通过，签名与上版一致。
-
-帧影 GIF-1.0.0-2026/12/19 14:44:50-调整浅色首页卡片、插画和文字对比度，深浅色与动态取色切换时从所选控件圆形展开，系统栏图标分时换色。23 项单测通过，lint 无新增警告，主题版 APK 签名与上版一致。
-
-帧影 GIF-1.0.0-2026/12/19 20:16:09-恢复与播放圆盘同色的浅色实线边框，分开绘制各次主题切换的扩散动画，修复快速切换时旧圆圈停在半途的问题。26 项单测通过，含连续 9 次切换回归测试，lint 无新增警告，修复版 APK 验签通过。
-
-帧影 GIF-1.0.0-2026/12/19 20:28:12-按设备内存余量复用缩放帧，优化单次解码时的缩放和差异区域映射，并缓存经文件状态校验的视频信息。32 项单测通过，两版主机 FFmpeg 各通过 16 项转换检查，lint 无新增警告，提速版 APK 签名与上版一致。
-
-帧影 GIF-1.0.0-2026/12/19 20:42:48-整理项目首页，移除本机目录引用，补充 APK 下载与校验信息、画质预设对照表和跨平台构建步骤。
-
-帧影 GIF-1.0.0-2026/12/19 21:34:04-在首页介绍 MD3 设计、界面动效、离线编辑、批量导出与压缩功能，补充项目许可证入口，清理过时的验证提示。
-
-</details>
