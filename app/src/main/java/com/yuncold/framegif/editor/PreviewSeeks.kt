@@ -1,6 +1,21 @@
+// Copyright © 2026 yuncold
+// SPDX-License-Identifier: GPL-3.0-only
+
 package com.yuncold.framegif.editor
 
 import kotlin.math.abs
+import kotlin.math.ceil
+
+/** Clamp only the decoder request. Preserve the user's exact trim timestamps and slider. */
+internal fun lastPreviewFrame(durationMs: Long, playerMs: Long, fps: Double): Long {
+    val end = if (playerMs > 0) minOf(durationMs, playerMs) else durationMs
+    val rate = fps.takeIf { it.isFinite() && it > 0.0 } ?: 30.0
+    val frameMs = ceil(1_000.0 / rate).toLong().coerceIn(1L, end.coerceAtLeast(1L))
+    return (end - frameMs).coerceAtLeast(0L)
+}
+
+internal fun playbackStart(position: Long, start: Long, end: Long): Long =
+    if (position < start || position >= end - 1L) start else position
 
 /** Worker-looper only. Keep one native seek in flight and retain only the latest destination. */
 internal class PreviewSeeks(initialMs: Long) {

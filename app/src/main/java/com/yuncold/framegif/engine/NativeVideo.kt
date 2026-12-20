@@ -1,3 +1,6 @@
+// Copyright © 2026 yuncold
+// SPDX-License-Identifier: GPL-3.0-only
+
 package com.yuncold.framegif.engine
 
 import com.arthenica.ffmpegkit.FFmpegKit
@@ -30,7 +33,6 @@ internal class ConversionError(message: String) : Exception(message)
 /** Native FFmpegKit work never blocks the main thread. Keep scarce codec resources bounded. */
 internal object NativeVideo {
     private val probeSlots = Semaphore(2)
-    private val frameSlot = Semaphore(1)
     private val exportSlot = Semaphore(1)
 
     private val initialized by lazy {
@@ -93,9 +95,8 @@ internal object NativeVideo {
 
     suspend fun encode(
         args: List<String>,
-        preview: Boolean = false,
         progress: ((Double, Int) -> Unit)? = null,
-    ) = (if (preview) frameSlot else exportSlot).withPermit {
+    ) = exportSlot.withPermit {
         initialized
         // FFmpegKit retains recent sessions. Detach UI/service closures once the pass has finished.
         val callback = AtomicReference(progress)

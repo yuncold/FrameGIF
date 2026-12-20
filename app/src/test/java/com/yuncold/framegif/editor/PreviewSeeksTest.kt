@@ -1,3 +1,6 @@
+// Copyright © 2026 yuncold
+// SPDX-License-Identifier: GPL-3.0-only
+
 package com.yuncold.framegif.editor
 
 import com.yuncold.framegif.editor.PreviewSeeks.Target
@@ -7,6 +10,39 @@ import org.junit.Test
 
 class PreviewSeeksTest {
     private val seeks = PreviewSeeks(0)
+
+    @Test fun endOfHevcClipTargetsLastDecodableFrame() {
+        assertEquals(8_366L, lastPreviewFrame(8_383, 8_383, 60.0))
+        assertEquals(7_966L, lastPreviewFrame(8_383, 8_000, 30.0))
+        assertEquals(7_966L, lastPreviewFrame(8_000, 8_383, 30.0))
+    }
+
+    @Test fun unknownFrameRateOrDurationStillHasSafeEndpoint() {
+        assertEquals(966L, lastPreviewFrame(1_000, -1, 0.0))
+        assertEquals(966L, lastPreviewFrame(1_000, 0, Double.NaN))
+        assertEquals(0L, lastPreviewFrame(1, 1, 30.0))
+    }
+
+    @Test fun playFromRightEdgeRestartsSelectedRange() {
+        assertEquals(3_139L, playbackStart(8_382, 3_139, 8_383))
+        assertEquals(3_139L, playbackStart(8_383, 3_139, 8_383))
+        assertEquals(3_139L, playbackStart(8_382, 3_139, 5_000))
+        assertEquals(3_139L, playbackStart(0, 3_139, 8_383))
+    }
+
+    @Test fun playInsideSelectionKeepsExactPosition() {
+        assertEquals(3_145L, playbackStart(3_145, 3_139, 8_383))
+        assertEquals(7L, playbackStart(7, 7, 8))
+    }
+
+    @Test fun lateCallbackDoesNotRepeatSeekAfterTimeout() {
+        seeks.request(8_382, true)
+        seeks.request(3_139, false)
+        assertEquals(Target(3_139, false), seeks.complete())
+        assertNull(seeks.complete())
+        assertNull(seeks.complete())
+        assertEquals(Target(0, false), seeks.request(0, false))
+    }
 
     @Test fun continuousDragStartsNowAndSkipsSupersededPositions() {
         assertEquals(Target(10, false), seeks.request(10, true))

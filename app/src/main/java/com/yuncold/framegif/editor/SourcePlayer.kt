@@ -1,3 +1,6 @@
+// Copyright © 2026 yuncold
+// SPDX-License-Identifier: GPL-3.0-only
+
 package com.yuncold.framegif.editor
 
 import android.content.Context
@@ -15,7 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.yuncold.framegif.queue.ImportedVideo
 
-internal enum class PreviewMode { LOADING, VIDEO, STILL }
+internal enum class PreviewMode { LOADING, VIDEO, RETRY }
 
 /** Main-thread presentation state. Each attachment owns one decoder on its own looper. */
 internal class SourcePlayer(private val video: ImportedVideo, initialPosition: Long) {
@@ -26,30 +29,27 @@ internal class SourcePlayer(private val video: ImportedVideo, initialPosition: L
     var position by mutableLongStateOf(initialPosition)
         private set
 
-    var scrubbing by mutableStateOf(false)
-        private set
+    private var scrubbing = false
     private var startMs = initialPosition
     private var endMs = video.info.durationMs
     private var decoder: Decoder? = null
     private var seekGeneration = 0L
     private val main = Handler(Looper.getMainLooper())
     private val settle = Runnable { finishScrub() }
-    private val noPicture = Runnable {
-        if (decoder != null) {
-            mode = PreviewMode.STILL
-            release()
-        }
+    private val noPicture = Runnable { decoder?.pictureTimeout() }
+
+    private fun watchForPicture() {
+        mode = PreviewMode.LOADING
+        main.removeCallbacks(noPicture)
+        main.postDelayed(noPicture, 12_000L)
     }
 
     fun attach(view: TextureView) {
         view.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
             override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
                 release()
-                mode = PreviewMode.LOADING
+                watchForPicture()
                 decoder = Decoder(view.context.applicationContext, video.uri, Surface(texture))
-                // Some decoders report a valid video track but output audio only. A real
-                // TextureView frame, rather than onPrepared, is the readiness signal.
-                main.postDelayed(noPicture, 12_000)
             }
 
             override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = Unit
@@ -86,14 +86,15 @@ internal class SourcePlayer(private val video: ImportedVideo, initialPosition: L
     }
 
     fun toggle() {
-        if (mode != PreviewMode.VIDEO) return
+        if (mode == PreviewMode.LOADING || decoder == null) return
         if (playing) {
             pause()
             return
         }
         main.removeCallbacks(settle)
         scrubbing = false
-        if (position < startMs || position >= endMs - 1L) position = startMs
+        position = playbackStart(position, startMs, endMs)
+        if (mode == PreviewMode.RETRY) watchForPicture()
         playing = true
         decoder?.play(position, endMs, ++seekGeneration)
     }
@@ -115,7 +116,11 @@ internal class SourcePlayer(private val video: ImportedVideo, initialPosition: L
 
     // ContentResolver access, codec setup, position reads and release can all block. Keep
     // them off the UI thread, while observing MediaPlayer's single-looper requirement.
-    private inner class Decoder(context: Context, uri: Uri, private val surface: Surface) {
+    private inner class Decoder(
+        private val context: Context,
+        private val uri: Uri,
+        private val surface: Surface,
+    ) {
         private val thread = HandlerThread("FrameGIF-Preview").apply { start() }
         private val worker = Handler(thread.looper)
         private var media: MediaPlayer? = null
@@ -124,7 +129,9 @@ internal class SourcePlayer(private val video: ImportedVideo, initialPosition: L
         private var generation = seekGeneration
         private var requested = position
         private var playAfterSeek = false
-        private val seeks = PreviewSeeks(requested)
+        private var seeks = PreviewSeeks(requested)
+        private var lastFrame = video.info.durationMs - 1
+        private var recovered = false
         private var stopAt = endMs
 
         private fun report(block: () -> Unit) {
@@ -140,14 +147,16 @@ internal class SourcePlayer(private val video: ImportedVideo, initialPosition: L
             }
         }
 
-        private val seekTimeout = Runnable { failed() }
+        // Some codecs render a frame but omit the seek callback near EOF. Unblock the
+        // latest request without tearing down a working player or changing the controls.
+        private val seekTimeout = Runnable { seekCompleted() }
 
         private fun dispatch(target: PreviewSeeks.Target?) {
             if (target == null) return
             withMedia {
                 val mode = if (target.syncOnly) MediaPlayer.SEEK_CLOSEST_SYNC else MediaPlayer.SEEK_CLOSEST
-                it.seekTo(target.ms, mode)
-                worker.postDelayed(seekTimeout, 5_000L)
+                it.seekTo(target.ms.coerceAtMost(lastFrame), mode)
+                worker.postDelayed(seekTimeout, 1_200L)
             }
         }
 
@@ -171,6 +180,7 @@ internal class SourcePlayer(private val video: ImportedVideo, initialPosition: L
                 if (!running) return
                 withMedia { mp ->
                     val current = mp.currentPosition.toLong().coerceAtLeast(0L)
+                    requested = current
                     if (current >= stopAt) {
                         mp.pause()
                         finishPreview()
@@ -184,37 +194,37 @@ internal class SourcePlayer(private val video: ImportedVideo, initialPosition: L
         }
 
         init {
-            worker.post {
-                try {
-                    val mp = MediaPlayer()
-                    media = mp
-                    mp.setOnErrorListener { _, _, _ -> failed(); true }
-                    mp.setOnCompletionListener { if (running) finishPreview() }
-                    mp.setOnSeekCompleteListener { if (media === it) seekCompleted() }
-                    mp.setOnPreparedListener { player ->
-                        if (media === player) withMedia {
-                            if (player.trackInfo.none { it.trackType == MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_VIDEO }) {
-                                failed()
-                            } else {
-                                prepared = true
-                                dispatch(seeks.request(requested, dragging = false))
-                                report { mode = PreviewMode.VIDEO }
-                            }
+            worker.post { open() }
+        }
+
+        private fun open() {
+            try {
+                val mp = MediaPlayer()
+                media = mp
+                mp.setOnErrorListener { player, _, _ ->
+                    if (media === player) failed()
+                    true
+                }
+                mp.setOnCompletionListener { if (media === it && running) finishPreview() }
+                mp.setOnSeekCompleteListener { if (media === it) seekCompleted() }
+                mp.setOnPreparedListener { player ->
+                    if (media === player) withMedia {
+                        if (player.trackInfo.none { it.trackType == MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_VIDEO }) {
+                            failed()
+                        } else {
+                            lastFrame = lastPreviewFrame(video.info.durationMs, player.duration.toLong(), video.info.fps)
+                            prepared = true
+                            dispatch(seeks.request(requested, dragging = false))
+                            if (media === player) report { mode = PreviewMode.VIDEO }
                         }
                     }
-                    mp.setOnInfoListener { _, what, _ ->
-                        if (what == MediaPlayer.MEDIA_INFO_NOT_SEEKABLE) {
-                            failed()
-                            true
-                        } else false
-                    }
-                    mp.setSurface(surface)
-                    mp.setVolume(0f, 0f)
-                    mp.setDataSource(context, uri)
-                    mp.prepareAsync()
-                } catch (_: Exception) {
-                    failed()
                 }
+                mp.setSurface(surface)
+                mp.setVolume(0f, 0f)
+                mp.setDataSource(context, uri)
+                mp.prepareAsync()
+            } catch (_: Exception) {
+                failed()
             }
         }
 
@@ -254,7 +264,12 @@ internal class SourcePlayer(private val video: ImportedVideo, initialPosition: L
                 requested = ms
                 worker.removeCallbacks(tick)
                 playAfterSeek = true
-                dispatch(seeks.request(ms, dragging = false))
+                if (media == null) {
+                    recovered = false
+                    open()
+                } else if (prepared) {
+                    dispatch(seeks.request(ms, dragging = false))
+                }
             }
         }
 
@@ -268,18 +283,44 @@ internal class SourcePlayer(private val video: ImportedVideo, initialPosition: L
             }
         }
 
+        fun pictureTimeout() {
+            worker.post { if (media != null) failed() }
+        }
+
+        private fun disposePlayer() {
+            worker.removeCallbacks(tick)
+            worker.removeCallbacks(seekTimeout)
+            prepared = false
+            running = false
+            val previous = media
+            media = null
+            runCatching { previous?.release() }
+            seeks = PreviewSeeks(requested)
+        }
+
         private fun failed() {
-            report {
-                mode = PreviewMode.STILL
-                release()
+            // A transient decoder failure gets a single fresh player on the same surface.
+            val retry = prepared && !recovered
+            val resume = running || playAfterSeek
+            disposePlayer()
+            playAfterSeek = retry && resume
+            if (retry) {
+                recovered = true
+                report { watchForPicture() }
+                open()
+            } else {
+                report {
+                    main.removeCallbacks(noPicture)
+                    playing = false
+                    mode = PreviewMode.RETRY
+                }
             }
         }
 
         fun close() {
             worker.post {
                 worker.removeCallbacksAndMessages(null)
-                runCatching { media?.release() }
-                media = null
+                disposePlayer()
                 surface.release()
                 thread.quitSafely()
             }

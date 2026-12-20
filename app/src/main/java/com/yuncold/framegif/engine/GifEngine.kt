@@ -1,9 +1,10 @@
+// Copyright © 2026 yuncold
+// SPDX-License-Identifier: GPL-3.0-only
+
 package com.yuncold.framegif.engine
 
 import android.app.ActivityManager
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.system.ErrnoException
 import android.system.Os
@@ -17,7 +18,6 @@ import java.io.FileInputStream
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.file.Files
-import kotlin.math.roundToInt
 
 /** Caller owns its input grant and the final private output file. Cancel the calling job to stop. */
 object GifEngine {
@@ -57,40 +57,6 @@ object GifEngine {
 
     suspend fun probe(context: Context, uri: Uri): VideoInfo = io {
         withInput(context, uri, context.cacheDir) { inspect(uri, it) }
-    }
-
-    /** Fallback frame for videos that the platform player cannot decode. */
-    suspend fun previewFrame(
-        context: Context,
-        uri: Uri,
-        timeMs: Long,
-        maxSize: Int = 960,
-    ): Bitmap = io {
-        withInput(context, uri, context.cacheDir) { path ->
-            val info = inspect(uri, path)
-            val sourceWidth = info.width * info.pixelAspectRatio
-            val scale = (maxSize.coerceIn(2, 2048) / maxOf(sourceWidth, info.height.toDouble())).coerceAtMost(1.0)
-            val w = (sourceWidth * scale).roundToInt().coerceAtLeast(2)
-            val h = (info.height * scale).roundToInt().coerceAtLeast(2)
-            val lastFrame = info.durationMs - (1000 / info.fps.takeIf { it > 0.0 }.let { it ?: 10.0 })
-                .roundToInt().coerceAtLeast(1)
-            val at = timeMs.coerceIn(0L, lastFrame.coerceAtLeast(0))
-            val image = File.createTempFile("framegif-preview-", ".png", context.cacheDir)
-            try {
-                val args = listOf("-v", "error", "-hide_banner", "-nostdin", "-y") +
-                    GifCommands.localOptions + listOf(
-                        "-ss", GifCommands.seconds(at), "-threads", "2", "-i", path,
-                        "-map", GifCommands.stream(info), "-an", "-sn", "-dn", "-frames:v", "1",
-                        "-vf", "scale=$w:$h:flags=bilinear,setsar=1", "-threads", "1", "-c:v", "png",
-                        "-compression_level", "1", "-f", "image2", "-update", "1", image.absolutePath,
-                    )
-                NativeVideo.encode(args, preview = true)
-                currentCoroutineContext().ensureActive()
-                BitmapFactory.decodeFile(image.absolutePath) ?: throw ConversionError("无法提取此处的预览帧")
-            } finally {
-                image.delete()
-            }
-        }
     }
 
     suspend fun convert(
