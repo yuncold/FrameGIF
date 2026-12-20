@@ -1,6 +1,7 @@
 """Verify the merged release manifest, signed APK and every native library. No phone access."""
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -38,7 +39,8 @@ def verify_manifest(path):
     permissions = {node.get(ANDROID + 'name') for node in tree if node.tag.startswith('uses-permission')}
     require(permissions == PERMISSIONS, ('Merged permissions differ', permissions ^ PERMISSIONS))
     app = tree.find('application')
-    for key in ['allowBackup', 'usesCleartextTraffic', 'extractNativeLibs']:
+    require(app.get(ANDROID + 'extractNativeLibs') == 'true', 'Install-time native extraction')
+    for key in ['allowBackup', 'usesCleartextTraffic']:
         require(app.get(ANDROID + key) == 'false', key)
     require(app.get(ANDROID + 'dataExtractionRules') == '@xml/data_extraction_rules', 'Backup rules')
     rules = ElementTree.parse(ROOT / 'app/src/main/res/xml/data_extraction_rules.xml').getroot()
@@ -72,37 +74,41 @@ def verify_lib(blob, abi, name):
     return loads
 
 
-def verify_zip(apk):
-    libraries = {abi: set() for abi in ABIS}
+def verify_zip(apk, expected_abi):
+    libraries = set()
     required = {'classes.dex', 'resources.arsc', 'AndroidManifest.xml', 'assets/NOTICE.txt',
                 'assets/LGPL-3.0.txt', 'assets/GPL-3.0.txt', 'assets/BSD-3-Clause.txt'}
     total = 0
-    with zipfile.ZipFile(apk) as z, apk.open('rb') as stream:
+    with zipfile.ZipFile(apk) as z:
         names = set(z.namelist())
         require(len(names) == len(z.infolist()) and z.testzip() is None, 'Duplicate member or CRC error')
         require(required <= names, ('Missing members', required - names))
         for file in (ROOT / 'docs/ffmpeg').iterdir():
             if file.is_file() and not file.name.startswith('.'):
                 require(z.read('assets/' + file.name) == file.read_bytes(), ('License mismatch', file.name))
+        dex = [entry for entry in z.infolist() if entry.filename.endswith('.dex')]
+        require(all(entry.compress_type == zipfile.ZIP_DEFLATED for entry in dex), 'Uncompressed DEX')
+        bytecode = b''.join(z.read(entry) for entry in dex)
+        for symbol in (b'Lcom/arthenica/ffmpegkit/FFmpegKitConfig;', b'Lcom/arthenica/ffmpegkit/AbiDetect;',
+                       b'ffmpegExecute', b'ffprobeExecute', b'statistics', b'safOpen', b'safClose'):
+            require(symbol in bytecode, ('Missing FFmpegKit JNI symbol after shrinking', symbol))
+        print('PASS compressed DEX and JNI names', len(bytecode), '->', sum(e.compress_size for e in dex))
         for entry in z.infolist():
             name = entry.filename
             require(not name.endswith(('.p12', '.jks', '.pass', '.keystore', '.pem', '.py', '.sh')), name)
             if not name.endswith('.so'):
                 continue
             prefix, abi, short = name.split('/')
-            require(prefix == 'lib' and abi in ABIS, ('Unexpected ABI', name))
-            libraries[abi].add(short)
-            require(entry.compress_type == zipfile.ZIP_STORED, ('Compressed native lib', name))
-            stream.seek(entry.header_offset + 26)
-            name_len, extra_len = struct.unpack('<HH', stream.read(4))
-            data_offset = entry.header_offset + 30 + name_len + extra_len
-            require(data_offset % PAGE == 0, ('Unaligned ZIP', name, data_offset))
+            require(prefix == 'lib' and abi == expected_abi, ('Unexpected ABI', name))
+            libraries.add(short)
+            # Compressed .so files are extracted on install. ELF segments still need 16 KiB alignment.
+            require(entry.compress_type == zipfile.ZIP_DEFLATED, ('Uncompressed native lib', name))
             total += verify_lib(z.read(entry), abi, name)
     expected = {'libffmpegkit.so', 'libffmpegkit_abidetect.so', 'libavcodec.so', 'libavdevice.so', 'libavfilter.so',
                 'libavformat.so', 'libavutil.so', 'libc++_shared.so', 'libswresample.so', 'libswscale.so'}
-    for abi, libs in libraries.items():
-        require(expected <= libs, (abi, expected - libs))
-        print(f'PASS {abi}, {len(libs)} shared libraries, uncompressed, ZIP 16 KiB aligned')
+    expected.add('libandroidx.graphics.path.so')
+    require(expected == libraries, (expected_abi, expected ^ libraries))
+    print(f'PASS {expected_abi}, {len(libraries)} compressed shared libraries')
     print(f'PASS {total} PT_LOAD segments, ELF alignment >= 16 KiB with matching offsets')
 
 
@@ -111,7 +117,7 @@ def native(name):
     return local if local.is_file() else shutil.which(name) or BT / name
 
 
-def verify_apk(apk):
+def verify_signature(apk, expected_cert):
     java = TOOLS / 'jdk17/bin/java'
     cmd = [java if java.exists() else 'java', '-jar', BT / 'lib/apksigner.jar', 'verify', '--verbose', '--print-certs']
     result = subprocess.check_output([*cmd, apk], text=True)
@@ -124,29 +130,56 @@ def verify_apk(apk):
         require(re.search(rf'Verified using v{version} scheme .*: true', extended), extended)
     require('Signer #1 certificate SHA-256 digest: ' + certificate[0] in extended, 'Signing certificates differ')
     print('PASS APK signature v3 by default, v2+v3 with min SDK override 24, certificate SHA256', certificate[0])
+    if expected_cert:
+        require(certificate[0] == expected_cert.lower(), 'Wrong update signing certificate')
+
+
+def verify_apk(apk, abi, version, code):
     subprocess.run([native('zipalign'), '-c', '-P', '16', '4', apk], check=True)
     dump = subprocess.check_output([native('aapt2'), 'dump', 'badging', apk], text=True)
     require(re.search(r"^(?:minSdkVersion|sdkVersion):'29'$", dump, re.MULTILINE), 'Packaged minimum SDK')
-    for item in [f"package: name='{APP_ID}'", "versionName='1.0.0'", "versionCode='1'",
+    for item in [f"package: name='{APP_ID}'", f"versionName='{version}'", f"versionCode='{code}'",
                  "targetSdkVersion:'36'", f"launchable-activity: name='{APP_ID}.MainActivity'", '帧影 GIF']:
         require(item in dump, ('Missing in packaged manifest', item))
     permissions = set(re.findall(r"^uses-permission[^:]*: name='([^']+)'", dump, flags=re.MULTILINE))
     require(permissions == PERMISSIONS, ('Packaged permissions differ', permissions ^ PERMISSIONS))
     print('PASS packaged manifest', ', '.join(sorted(permissions)))
-    verify_zip(apk)
+    require('application-debuggable' not in dump, 'Debuggable release')
+    verify_zip(apk, abi)
     print('APK bytes', apk.stat().st_size, 'SHA256', hashlib.sha256(apk.read_bytes()).hexdigest())
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('apk', type=Path, nargs='?', default=ROOT / 'dist/FrameGIF-1.0.0.apk')
-    parser.add_argument('--manifest', type=Path, default=ROOT / (
-        'app/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml'))
-    parser.add_argument('--manifest-only', action='store_true')
+    parser.add_argument('--abi', choices=ABIS, required=True)
+    parser.add_argument('--certificate', help='Require this public signing certificate SHA-256')
+    parser.add_argument('--tag', help='Require the version matching this release tag')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--manifest-only', action='store_true')
+    mode.add_argument('--unsigned', action='store_true', help='Inspect the local unsigned Gradle output')
+    parser.add_argument('apk', type=Path, nargs='?')
     args = parser.parse_args()
-    verify_manifest(args.manifest)
-    if not args.manifest_only:
-        verify_apk(args.apk)
+    if (args.unsigned or args.manifest_only) and (args.apk or args.certificate):
+        parser.error('Signature checks and explicit files require signed mode')
+    manifest = ROOT / 'app/build/intermediates/merged_manifests/release/processReleaseManifest'
+    verify_manifest(manifest / args.abi / 'AndroidManifest.xml')
+    if args.manifest_only:
+        return
+    out = ROOT / 'app/build/outputs/apk/release'
+    metadata = json.loads((out / 'output-metadata.json').read_text(encoding='utf-8'))
+    elements = metadata['elements']
+    require(len(elements) == len(ABIS) and {e['filters'][0]['value'] for e in elements} == set(ABIS),
+            'Expected exactly two ABI splits')
+    output, = (e for e in elements if e['filters'] == [{'filterType': 'ABI', 'value': args.abi}])
+    version = output['versionName']
+    if args.tag:
+        require(args.tag == 'v' + version, 'Tag/version mismatch')
+    if args.unsigned:
+        apk = out / output['outputFile']
+    else:
+        apk = args.apk or ROOT / 'dist' / f'FrameGIF-{version}-{args.abi}.apk'
+        verify_signature(apk, args.certificate)
+    verify_apk(apk, args.abi, version, output['versionCode'])
 
 
 if __name__ == '__main__':

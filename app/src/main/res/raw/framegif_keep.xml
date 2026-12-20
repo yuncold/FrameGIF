@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The bundled native library license texts are read outside the code path. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@raw/license,@raw/license_cpu_features,@raw/source" />
