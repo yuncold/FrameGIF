@@ -62,7 +62,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yuncold.framegif.editor.EditorScreen
 import com.yuncold.framegif.queue.ConversionQueue
 import com.yuncold.framegif.queue.ConversionTask
@@ -123,7 +127,7 @@ private fun TabIcon(tab: Page, selected: Boolean, count: Int) {
     }
 }
 
-private class LocalVideos : ActivityResultContracts.OpenMultipleDocuments() {
+private class LocalMedia : ActivityResultContracts.OpenMultipleDocuments() {
     override fun createIntent(context: Context, input: Array<String>): Intent =
         super.createIntent(context, input).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
 }
@@ -145,6 +149,8 @@ internal fun FrameGifApp(window: Window, destinations: Flow<Page>) {
     var settings by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(false) }
     var openAfterImport by rememberSaveable { mutableStateOf(false) }
+    var reeditFrom by rememberSaveable { mutableStateOf<Int?>(null) }
+    var editingWork by rememberSaveable { mutableStateOf<String?>(null) }
     var previewId by rememberSaveable { mutableStateOf<String?>(null) }
     val pageState = rememberSaveableStateHolder()
 
@@ -155,9 +161,10 @@ internal fun FrameGifApp(window: Window, destinations: Flow<Page>) {
         }
     }
 
-    val pick = rememberLauncherForActivityResult(remember { LocalVideos() }) { videos ->
+    val pick = rememberLauncherForActivityResult(remember { LocalMedia() }) { videos ->
         if (videos.isNotEmpty()) {
             page = Page.Studio
+            reeditFrom = null
             queue.importVideos(videos.distinct())
             openAfterImport = true
         }
@@ -167,12 +174,26 @@ internal fun FrameGifApp(window: Window, destinations: Flow<Page>) {
     }
     val selectVideos: () -> Unit = {
         runCatching {
-            pick.launch(arrayOf("video/*", "application/x-matroska", "application/mp4"))
+            pick.launch(arrayOf("video/*", "image/gif", "application/x-matroska", "application/mp4"))
         }.onFailure { message("无法打开系统文件选择器，请检查文件管理应用") }
     }
     val selectResult: (ConversionTask) -> Unit = { previewId = it.id }
-    val settingsTriggers = remember {
-        Page.entries.associateWith { SettingsTrigger { settings = true } }
+    val updates = viewModel<Updates>().checks
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycleState by lifecycle.currentStateAsState()
+    var focusProject by rememberSaveable { mutableStateOf(false) }
+    // One clock for the three tabs. Switching pages must not restart the two-second hold.
+    val showUpdate = updates.state.announce && lifecycleState == Lifecycle.State.RESUMED &&
+        !editing && !settings && previewId == null
+    val pill = rememberUpdatePill(showUpdate, updates)
+    val settingsTriggers = remember(updates, pill) {
+        Page.entries.associateWith {
+            SettingsTrigger(phase = { pill.value }) { expanded ->
+                focusProject = expanded && updates.state.announce
+                updates.consume()
+                settings = true
+            }
+        }
     }
     LaunchedEffect(queue) { queue.messages.collect { message(it) } }
     LaunchedEffect(destinations) {
@@ -193,7 +214,10 @@ internal fun FrameGifApp(window: Window, destinations: Flow<Page>) {
             // Read the authoritative value even if the picker paused lifecycle-aware collection.
             val batch = queue.state.first { !it.importing }
             openAfterImport = false
-            if (batch.videos.isNotEmpty() && page == Page.Studio && !settings && previewId == null) {
+            val work = reeditFrom
+            reeditFrom = null
+            if (batch.videos.size > (work ?: 0) && page == Page.Studio && !settings && previewId == null) {
+                editingWork = if (work == null) null else batch.videos.last().id
                 editing = true
             }
         }
@@ -201,7 +225,7 @@ internal fun FrameGifApp(window: Window, destinations: Flow<Page>) {
     LaunchedEffect(editing, state.videos.isEmpty()) {
         if (editing && queue.state.value.videos.isEmpty() && !queue.state.value.importing) {
             editing = false
-            message("素材已失效，请重新选择视频")
+            message("素材已失效，请重新选择文件")
         }
     }
 
@@ -216,13 +240,20 @@ internal fun FrameGifApp(window: Window, destinations: Flow<Page>) {
             ScreenTransition(screen) { destination ->
                 when (destination) {
                     Screen.Editor -> if (editing) Box {
-                        EditorScreen(state.videos, { editing = false }, { requests ->
+                        // A work opened from History must never export other pending selections.
+                        val batch = state.videos.filter { editingWork == null || it.id == editingWork }
+                        EditorScreen(batch, {
+                            editing = false
+                            editingWork = null
+                        }, { requests ->
                             if (editing && requests.isNotEmpty()) {
                                 editing = false
                                 pageState.removeState(Page.Tasks.name)
                                 page = Page.Tasks
                                 queue.enqueue(requests)
-                                queue.clearVideos()
+                                val single = editingWork
+                                editingWork = null
+                                if (single != null) queue.removeVideo(single) else queue.clearVideos()
                                 if (Build.VERSION.SDK_INT >= 33 &&
                                     context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
                                     PackageManager.PERMISSION_GRANTED && !prefs.getBoolean("notified", false)
@@ -297,9 +328,12 @@ internal fun FrameGifApp(window: Window, destinations: Flow<Page>) {
                     }
                 }
             }
-            SettingsLayer(settings, settingsTriggers.getValue(page)) {
+            SettingsLayer(settings, settingsTriggers.getValue(page)) { revealed ->
                 SettingsScreen(
                     appearance, dynamic, bars, active = settings,
+                    updates = updates,
+                    focusProject = revealed && focusProject,
+                    onFocused = { focusProject = false },
                     onAppearance = {
                         appearance = it
                         prefs.edit().putString("mode", it.name).apply()
@@ -308,11 +342,20 @@ internal fun FrameGifApp(window: Window, destinations: Flow<Page>) {
                         dynamic = it
                         prefs.edit().putBoolean("dynamic", it).apply()
                     },
-                    onBack = { settings = false },
+                    onBack = {
+                        settings = false
+                        focusProject = false
+                    },
                 )
             }
             selected?.let { result ->
-                ResultPreview(result, queue) { previewId = null }
+                ResultPreview(result, queue, edit = if (state.importing) null else { uri ->
+                    previewId = null
+                    page = Page.Studio
+                    reeditFrom = state.videos.size
+                    queue.importVideos(listOf(uri))
+                    openAfterImport = true
+                }) { previewId = null }
             }
         }
     }

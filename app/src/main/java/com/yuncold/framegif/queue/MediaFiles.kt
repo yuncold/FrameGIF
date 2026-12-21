@@ -36,13 +36,13 @@ internal class MediaFiles(private val app: Context) {
     fun outputFile() = File(workDir, "${UUID.randomUUID()}.gif")
 
     suspend fun openVideo(id: String, document: Uri): ImportedVideo {
-        require(document.scheme == "content") { "请通过文件选择器选择本地视频" }
+        require(document.scheme == "content") { "请通过文件选择器选择本地素材" }
         val name = runCatching {
             resolver.query(document, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                 if (c.moveToFirst()) c.getString(0) else null
             }
         }.getOrNull()?.filterNot { it.isISOControl() }?.trim()?.take(200)
-            ?.takeIf { it.isNotBlank() } ?: "视频"
+            ?.takeIf { it.isNotBlank() } ?: "素材"
         currentCoroutineContext().ensureActive()
         val canReuse = runCatching {
             resolver.takePersistableUriPermission(document, readGrant)
@@ -60,7 +60,7 @@ internal class MediaFiles(private val app: Context) {
         } else {
             // A pipe or a transient grant would become unusable on seek or after process death.
             val copy = inputFile(id)
-            val stream = resolver.openInputStream(document) ?: throw IOException("无法打开所选视频")
+            val stream = resolver.openInputStream(document) ?: throw IOException("无法打开所选素材")
             stream.use { input -> copy.outputStream().use { out -> transfer(input, out) } }
             Uri.fromFile(copy)
         }

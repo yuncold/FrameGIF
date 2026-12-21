@@ -71,7 +71,7 @@ internal fun VideoPicker(
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            CheckRow("导出此视频", drafts[current.id]?.included != false, Modifier.weight(1f), onInclude)
+            CheckRow("导出此素材", drafts[current.id]?.included != false, Modifier.weight(1f), onInclude)
             TextButton(onClick = onSync) { Text("同步到全部") }
         }
     }
@@ -83,7 +83,7 @@ internal fun SyncDialog(count: Int, onClose: () -> Unit, onSync: (Boolean, Boole
     var crop by rememberSaveable { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("同步到其余 $count 个视频？") },
+        title = { Text("同步到其余 $count 个素材？") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text("将覆盖其他素材的输出尺寸、帧率、播放设置与画质参数。默认保留各自的截取与裁剪，导出勾选状态不变。")

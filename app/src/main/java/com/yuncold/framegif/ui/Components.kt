@@ -4,6 +4,7 @@
 package com.yuncold.framegif.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -22,13 +23,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -42,7 +44,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -52,11 +56,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yuncold.framegif.R
+import kotlinx.coroutines.delay
 
 @Composable
 internal fun PageHeading(title: String, settings: SettingsTrigger, brand: Boolean = false) {
@@ -77,15 +85,115 @@ internal fun PageHeading(title: String, settings: SettingsTrigger, brand: Boolea
             Spacer(Modifier.width(12.dp))
         }
         Text(
-            title, Modifier.weight(1f).semantics { heading() },
+            title, Modifier.weight(1f).semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis,
             style = if (brand) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium,
         )
-        FilledTonalIconButton(
-            onClick = settings.open,
-            modifier = Modifier.onGloballyPositioned { button ->
-                settings.centerInRoot = button.localToRoot(Offset(button.size.width / 2f, button.size.height / 2f))
-            },
-        ) { Icon(Icons.Default.Settings, "设置") }
+        SettingsButton(settings)
+    }
+}
+
+internal const val UpdateHoldMillis = 2_000L
+
+@Composable
+internal fun rememberUpdatePill(visible: Boolean, updates: UpdateChecks): Animatable<Float, AnimationVector1D> {
+    val phase = remember { Animatable(0f) }
+    LaunchedEffect(visible) {
+        if (visible) {
+            delay(180)
+            phase.animateTo(1f, tween(530, easing = LinearEasing))
+            delay(UpdateHoldMillis)
+            updates.consume()
+        } else if (phase.value > 0f) {
+            phase.animateTo(0f, tween(300, easing = LinearEasing))
+        }
+    }
+    return phase
+}
+
+/** A tiny wind-up, elastic expansion, then staggered lettering and a rising arrow. */
+internal class UpdatePose(private val time: Float) {
+    private fun part(start: Float, span: Float) = ((time - start) / span).coerceIn(0f, 1f)
+    val windUp = part(0f, .16f) - Settle.transform(part(.16f, .32f))
+    val width = Pop.transform(part(.15f, .75f))
+    // Unlike the spring width, blend and opacity must stay in the unit interval.
+    val tint = Settle.transform(part(.15f, .55f)).coerceIn(0f, 1f)
+    val turn = Settle.transform(part(.12f, .52f)).coerceIn(0f, 1f)
+    val arrow = Pop.transform(part(.39f, .54f))
+    val spark = Pop.transform(part(.5f, .28f)) * (1f - part(.78f, .22f))
+    fun letter(index: Int) = Pop.transform(part(.33f + index * .08f, .51f))
+}
+
+@Composable
+private fun SettingsButton(settings: SettingsTrigger) {
+    val phase = settings.phase()
+    val pose = UpdatePose(phase)
+    val colors = MaterialTheme.colorScheme
+    val extra = 62.dp * LocalDensity.current.fontScale.coerceIn(.9f, 1.7f)
+    Box(Modifier.height(48.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.CenterEnd) {
+        Surface(
+            onClick = { settings.open(pose.width > .08f) },
+            shape = RoundedCornerShape(50),
+            color = lerp(colors.secondaryContainer, colors.primary, pose.tint),
+            contentColor = lerp(colors.onSecondaryContainer, colors.onPrimary, pose.tint),
+            modifier = Modifier.size(40.dp + extra * pose.width, 40.dp)
+                .graphicsLayer {
+                    scaleX = 1f - .08f * pose.windUp
+                    scaleY = 1f + .05f * pose.windUp
+                }
+                .onGloballyPositioned { button ->
+                    settings.centerInRoot = button.localToRoot(Offset(button.size.width / 2f, button.size.height / 2f))
+                },
+        ) {
+            Box(
+                Modifier.clearAndSetSemantics {
+                    contentDescription = if (pose.width > .5f) "有更新，打开设置" else "设置"
+                },
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                if (phase > .3f) Row(Modifier.padding(end = 38.dp).wrapContentWidth(unbounded = true)) {
+                    "有更新".forEachIndexed { index, char ->
+                        val rise = pose.letter(index)
+                        Text(
+                            char.toString(),
+                            Modifier.graphicsLayer {
+                                alpha = rise.coerceIn(0f, 1f)
+                                translationY = (1f - rise) * 12.dp.toPx()
+                                scaleX = .84f + .16f * rise
+                                scaleY = scaleX
+                            },
+                            style = MaterialTheme.typography.labelLarge, maxLines = 1,
+                        )
+                    }
+                }
+                Icon(
+                    Icons.Default.Settings, null,
+                    Modifier.padding(horizontal = 8.dp).size(24.dp).graphicsLayer {
+                        rotationZ = 18f * pose.windUp - 130f * pose.turn
+                        alpha = 1f - pose.turn
+                        scaleX = 1f - .48f * pose.turn
+                        scaleY = scaleX
+                    },
+                )
+                if (pose.arrow > 0f) {
+                    val color = LocalContentColor.current
+                    Canvas(Modifier.size(40.dp)) {
+                        val a = pose.arrow
+                        val ink = color.copy(alpha = a.coerceIn(0f, 1f))
+                        val top = center + Offset(0f, (6f - 14f * a).dp.toPx())
+                        val stroke = 2.1.dp.toPx()
+                        val wing = 6.dp.toPx()
+                        drawLine(ink, top, top + Offset(0f, 13.dp.toPx()), stroke, StrokeCap.Round)
+                        drawLine(ink, top, top + Offset(-wing, wing), stroke, StrokeCap.Round)
+                        drawLine(ink, top, top + Offset(wing, wing), stroke, StrokeCap.Round)
+                        drawLine(ink, center + Offset(-wing, 9.dp.toPx()), center + Offset(wing, 9.dp.toPx()), stroke, StrokeCap.Round)
+                        if (pose.spark > 0f) {
+                            drawSpark(29.dp.toPx(), 10.dp.toPx(), 4.dp.toPx() * pose.spark, color)
+                            drawSpark(10.dp.toPx(), 24.dp.toPx(), 2.7.dp.toPx() * pose.spark, color)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -99,7 +207,7 @@ internal fun SectionTitle(title: String, action: String? = null, onClick: () -> 
             }
         } else {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                Text(title, Modifier.weight(1f).semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge)
                 if (action != null) TextButton(onClick = onClick) { Text(action, textAlign = TextAlign.Center) }
             }
         }

@@ -17,6 +17,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MotionTest {
+    @Test fun updatePillSettlesWithReadableLabelAndReturnsToGear() {
+        assertEquals(2_000L, UpdateHoldMillis)
+        val poses = (0..100).map { UpdatePose(it / 100f) }
+        assertEquals(0f, poses.first().width, .001f)
+        assertEquals(0f, poses.first().turn, .001f)
+        assertTrue(poses.maxOf { it.width } in 1.02f..1.2f)
+        assertTrue(poses[42].letter(0) > poses[42].letter(2))
+        assertTrue(poses.all { it.width >= 0f && it.tint in 0f..1f })
+        with(poses.last()) {
+            assertEquals(1f, width, .001f)
+            assertEquals(1f, arrow, .001f)
+            assertEquals(0f, spark, .001f)
+            repeat(3) { assertEquals(1f, letter(it), .001f) }
+        }
+    }
+
     @Test fun lightArtworkKeepsContrastWithWallpaperAndDefaultColors() {
         val periwinkle = Day.copy(
             primary = Color(0xFF545D88), primaryContainer = Color(0xFFBDC7FA),

@@ -33,9 +33,9 @@ def require(condition, evidence):
 def compile_probe(work):
     java = [tool('java', TOOLS / 'jdk17/bin/java'), '-Xmx384m', '-XX:-UsePerfData',
             '-XX:ActiveProcessorCount=2', f'-Djava.io.tmpdir={work}', f'-Duser.home={work}']
-    sources = [ENGINE / 'GifModels.kt', ENGINE / 'GifCommands.kt', ROOT / 'qa/MediaProbe.kt']
+    sources = [ENGINE / 'GifModels.kt', ENGINE / 'GifTimeline.kt', ENGINE / 'GifCommands.kt', ROOT / 'qa/MediaProbe.kt']
     jar = work / 'probe.jar'
-    gradle_lib = TOOLS / 'gradle-8.13/lib'
+    gradle_lib = Path(os.environ.get('GRADLE_HOME', TOOLS / 'gradle-8.13')) / 'lib'
     if gradle_lib.is_dir() and not os.environ.get('KOTLINC'):
         stdlib = gradle_lib / 'kotlin-stdlib-2.0.21.jar'
         compiler = [*java, '-cp', f'{gradle_lib}/*', 'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler',
@@ -64,6 +64,19 @@ def synthesize(ffmpeg, work):
                         '-pix_fmt', 'rgb24', '-i', '-', '-c:v', codec, '-threads', '2', '-pix_fmt',
                         'yuvj420p' if fmt == 'avi' else 'yuv420p', work / f'合成 video.{fmt}'],
                        input=rgb, check=True, timeout=60)
+    # Transparent animated GIF with patch frames, unequal delays and a long final hold.
+    rgba = bytearray()
+    for i in range(4):
+        for y in range(48):
+            for x in range(64):
+                value = 32 + 64*i
+                rgba.extend((value, value, value, 255) if 10 <= x < 54 and 10 <= y < 38 else (0, 0, 0, 0))
+    subprocess.run([ffmpeg, '-v', 'error', '-f', 'rawvideo', '-s', '64x48', '-r', '10',
+                    '-pix_fmt', 'rgba', '-i', '-', '-filter_complex',
+                    'settb=1/100,setpts=N*N*10,split[a][b];[a]palettegen[p];[b][p]paletteuse',
+                    '-fps_mode', 'passthrough', '-loop', '0', '-final_delay', '60', work / '合成 video.gif'],
+                   input=rgba, check=True, timeout=60)
+    require(gif_metadata(work / '合成 video.gif')[2] == [10, 30, 50, 60], 'Unexpected GIF timing')
     rotated = work / '合成 video.rotated.mp4'
     subprocess.run([ffmpeg, '-v', 'error', '-display_rotation:v:0', '90', '-i', work / '合成 video.mp4',
                     '-c', 'copy', rotated], check=True, timeout=60)
@@ -131,6 +144,9 @@ def check(ffmpeg, work, line):
         'slow': (96, 54, 10, 0), 'budget': (w, h, 2*fps, 0), 'tiny': (w, h, 2*fps, 0),
         'rotate': (108, 192, 30, 0), 'noise': (960, 540, 24, 0),
         'noise-shared': (960, 540, 24, 0), 'compact': (160, 90, 16, 0),
+        'gif-fast': (40, 40, 15, 0), 'gif-single': (160, 90, 1, None),
+        'gif-edit': (64, 48, 10, 0), 'gif-reverse': (32, 24, 15, 2), 'gif-tail': (64, 48, 1, None),
+        'gif-slow': (64, 48, 30, 0), 'gif-bounce': (64, 48, 30, 0),
         'fast': (80, 45, 60, 0), 'short': (160, 90, 1, None), 'tail': (160, 90, 1, None),
     }
     require((w, h, len(delays), loop) == expected[name], (name, w, h, len(delays), loop, delays, expected[name]))
@@ -149,6 +165,21 @@ def check(ffmpeg, work, line):
     pos = (y * w + x) * 3
     pixels = [raw[i:i + 3] for i in range(pos, len(raw), frame_size)]
     levels = [round(sum(p) / 3) for p in pixels]
+    if name == 'gif-fast':
+        require(levels[-1] > levels[0] + 55, (name, levels))
+    if name == 'gif-single':
+        require(levels[0] < 70, (name, levels))
+    if name in ('gif-edit', 'gif-reverse', 'gif-tail', 'gif-slow', 'gif-bounce'):
+        sample = (w*(h//2) + w//2)*3
+        gray = [raw[i] for i in range(sample, len(raw), frame_size)]
+        levels = gray
+        full = [32] + [96]*3 + [160]*5 + [224]*6
+        desired = {'gif-edit': full[2:12], 'gif-reverse': full[::-1], 'gif-tail': [224],
+                   'gif-slow': [v for v in full for _ in range(2)], 'gif-bounce': full + full[::-1]}[name]
+        require(all(abs(a-b) <= 10 for a, b in zip(gray, desired)), (name, gray, desired))
+        rgba = subprocess.check_output([ffmpeg, '-v', 'error', '-ignore_loop', '1', '-i', path,
+                                       '-fps_mode', 'passthrough', '-pix_fmt', 'rgba', '-f', 'rawvideo', '-'], timeout=60)
+        require(all(alpha == 0 for alpha in rgba[3::w*h*4]), (name, 'lost transparency'))
     if name == 'crop':
         require(all(b > 140 and max(r, g) < 100 for r, g, b in pixels), (name, pixels))
     if name == 'rotate':
@@ -189,12 +220,12 @@ def main():
         print(json.dumps(result), flush=True)
         evidence.append(result)
     run.check_returncode()
-    require(len(evidence) == 16, f'Only {len(evidence)} results')
+    require(len(evidence) == 23, f'Only {len(evidence)} results')
     require((work / 'noise-1.gif').read_bytes() == (work / 'noise-shared-1.gif').read_bytes(),
             'One-pass and two-pass histogram outputs differ')
     output = json.dumps({'ffmpeg': version, 'cases': evidence}, indent=2)
     (work / 'results.json').write_text(output + '\n', encoding='utf-8')
-    print('PASS: 16 production-command GIF exports, including identical one- and two-pass noise output')
+    print('PASS: 23 production-command GIF exports, including identical one- and two-pass noise output')
 
 
 if __name__ == '__main__':

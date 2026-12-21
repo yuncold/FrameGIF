@@ -183,8 +183,8 @@ fun EditorScreen(
             val exit = dialog == Dialog.QUIT
             AlertDialog(
                 onDismissRequest = close,
-                title = { Text(if (exit) "退出编辑？" else "重置当前视频？") },
-                text = { Text(if (exit) "已选视频会保留，本次参数调整将丢失。" else "当前视频的截取、裁剪和导出参数都会恢复默认值。") },
+                title = { Text(if (exit) "退出编辑？" else "重置当前素材？") },
+                text = { Text(if (exit) "已选素材会保留，本次参数调整将丢失。" else "当前素材的截取、裁剪和导出参数都会恢复默认值。") },
                 confirmButton = {
                     TextButton(onClick = {
                         close()
@@ -292,7 +292,7 @@ private fun ExportBar(
     val size = options.outputSize(video.info)
     val issue = options.validationError(video.info)
     val message = when {
-        count == 0 -> "请至少勾选一个视频导出"
+        count == 0 -> "请至少勾选一个素材导出"
         draft.included && issue != null -> issue
         invalid != null -> "${invalid.first.name.take(16)} · ${invalid.second}，点此切换素材"
         else -> null
@@ -315,7 +315,7 @@ private fun ExportBar(
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        if (draft.included) "${size.width} × ${size.height} · ${options.fps} fps" else "当前视频将跳过",
+                        if (draft.included) "${size.width} × ${size.height} · ${options.fps} fps" else "当前素材将跳过",
                         style = MaterialTheme.typography.titleSmall,
                     )
                     Hint("保存至相册 / FrameGIF")

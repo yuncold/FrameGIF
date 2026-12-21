@@ -18,6 +18,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.yuncold.framegif.queue.ImportedVideo
 
+internal interface PreviewDecoder {
+    fun setEnd(end: Long)
+    fun seek(ms: Long, stamp: Long, dragging: Boolean)
+    fun play(ms: Long, end: Long, stamp: Long)
+    fun pause(stamp: Long)
+    fun pictureTimeout()
+    fun close()
+}
+
 internal enum class PreviewMode { LOADING, VIDEO, RETRY }
 
 /** Main-thread presentation state. Each attachment owns one decoder on its own looper. */
@@ -32,7 +41,7 @@ internal class SourcePlayer(private val video: ImportedVideo, initialPosition: L
     private var scrubbing = false
     private var startMs = initialPosition
     private var endMs = video.info.durationMs
-    private var decoder: Decoder? = null
+    private var decoder: PreviewDecoder? = null
     private var seekGeneration = 0L
     private val main = Handler(Looper.getMainLooper())
     private val settle = Runnable { finishScrub() }
@@ -49,7 +58,18 @@ internal class SourcePlayer(private val video: ImportedVideo, initialPosition: L
             override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
                 release()
                 watchForPicture()
-                decoder = Decoder(view.context.applicationContext, video.uri, Surface(texture))
+                val context = view.context.applicationContext
+                val surface = Surface(texture)
+                decoder = if (video.info.codec == "gif") {
+                    GifPreviewDecoder(context, video.uri, surface, position, endMs, seekGeneration) { owner, stamp, mode, ms, done ->
+                        if (decoder === owner && stamp == seekGeneration) {
+                            main.removeCallbacks(noPicture)
+                            this@SourcePlayer.mode = mode
+                            if (ms != null) position = ms
+                            if (done) playing = false
+                        }
+                    }
+                } else Decoder(context, video.uri, surface)
             }
 
             override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = Unit
@@ -120,7 +140,7 @@ internal class SourcePlayer(private val video: ImportedVideo, initialPosition: L
         private val context: Context,
         private val uri: Uri,
         private val surface: Surface,
-    ) {
+    ) : PreviewDecoder {
         private val thread = HandlerThread("FrameGIF-Preview").apply { start() }
         private val worker = Handler(thread.looper)
         private var media: MediaPlayer? = null
@@ -241,11 +261,11 @@ internal class SourcePlayer(private val video: ImportedVideo, initialPosition: L
             }
         }
 
-        fun setEnd(end: Long) {
+        override fun setEnd(end: Long) {
             worker.post { stopAt = end }
         }
 
-        fun seek(ms: Long, stamp: Long, dragging: Boolean) {
+        override fun seek(ms: Long, stamp: Long, dragging: Boolean) {
             worker.post {
                 if (running) withMedia { it.pause() }
                 running = false
@@ -257,7 +277,7 @@ internal class SourcePlayer(private val video: ImportedVideo, initialPosition: L
             }
         }
 
-        fun play(ms: Long, end: Long, stamp: Long) {
+        override fun play(ms: Long, end: Long, stamp: Long) {
             worker.post {
                 generation = stamp
                 stopAt = end
@@ -273,7 +293,7 @@ internal class SourcePlayer(private val video: ImportedVideo, initialPosition: L
             }
         }
 
-        fun pause(stamp: Long) {
+        override fun pause(stamp: Long) {
             worker.post {
                 playAfterSeek = false
                 generation = stamp
@@ -283,7 +303,7 @@ internal class SourcePlayer(private val video: ImportedVideo, initialPosition: L
             }
         }
 
-        fun pictureTimeout() {
+        override fun pictureTimeout() {
             worker.post { if (media != null) failed() }
         }
 
@@ -317,7 +337,7 @@ internal class SourcePlayer(private val video: ImportedVideo, initialPosition: L
             }
         }
 
-        fun close() {
+        override fun close() {
             worker.post {
                 worker.removeCallbacksAndMessages(null)
                 disposePlayer()

@@ -41,6 +41,14 @@ internal object NativeVideo {
     }
 
     suspend fun probe(path: String): VideoInfo = probeSlots.withPermit {
+        val context = currentCoroutineContext()
+        try {
+            GifTimeline.read(path) { context.ensureActive() }?.let { return@withPermit it.info }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            throw ConversionError("无法读取素材，请检查文件格式和完整性")
+        }
         initialized
         val args = listOf("-hide_banner", "-v", "error") + GifCommands.localOptions + listOf(
             "-select_streams", "V:0", "-show_entries",
@@ -55,20 +63,20 @@ internal object NativeVideo {
         try {
             metadata(JSONObject(data))
         } catch (_: JSONException) {
-            throw ConversionError("无法读取视频信息，请检查文件是否完整")
+            throw ConversionError("无法读取素材信息，请检查文件是否完整")
         }
     }
 
     private fun metadata(json: JSONObject): VideoInfo {
         val stream = json.optJSONArray("streams")?.optJSONObject(0)
-            ?: throw ConversionError("文件中没有可转换的视频画面")
+            ?: throw ConversionError("文件中没有可转换的画面")
         val width = stream.optInt("width")
         val height = stream.optInt("height")
-        if (width < 2 || height < 2) throw ConversionError("无法读取视频分辨率")
+        if (width < 2 || height < 2) throw ConversionError("无法读取素材分辨率")
         val duration = sequenceOf(stream, json.optJSONObject("format"))
             .mapNotNull { it?.optDouble("duration") }
             .firstOrNull { it.isFinite() && it > 0.0 }
-            ?: throw ConversionError("无法读取视频时长，请选择已录制完成的本地视频")
+            ?: throw ConversionError("无法读取时长，请检查素材是否完整")
         val sideData = stream.optJSONArray("side_data_list")
         val rotation = (0 until (sideData?.length() ?: 0)).firstNotNullOfOrNull { index ->
             sideData?.optJSONObject(index)?.optDouble("rotation")?.takeIf { it.isFinite() }
@@ -132,11 +140,11 @@ internal object NativeVideo {
             val errors = session.getAllLogsAsString(500).lowercase()
             val message = when {
                 "no space left" in errors -> "存储空间不足，请清理空间后重试"
-                "permission denied" in errors -> "无法读取视频，请重新选择文件并授权"
+                "permission denied" in errors -> "无法读取素材，请重新选择文件并授权"
                 "cannot allocate memory" in errors -> "可用内存不足，请降低分辨率或缩短片段"
-                "decoder" in errors || "codec not" in errors -> "不支持该视频编码，请更换文件"
-                session.isFFprobe -> "无法识别该视频，请检查格式或文件完整性"
-                else -> "未能完成视频转换，请检查文件或尝试缩短片段、降低分辨率"
+                "decoder" in errors || "codec not" in errors -> "不支持该素材编码，请更换文件"
+                session.isFFprobe -> "无法识别该素材，请检查格式或文件完整性"
+                else -> "未能完成素材转换，请检查文件或尝试缩短片段、降低分辨率"
             }
             throw ConversionError(message)
         }

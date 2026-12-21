@@ -116,8 +116,8 @@ internal fun QualityPanels(options: GifSettings, update: (GifSettings) -> Unit) 
     val ditherHint = when (options.dither) {
         Dither.NONE -> "适合纯色图形或界面录屏。"
         Dither.BAYER -> "有序网格抖动，适合强调小体积的动画。"
-        Dither.FLOYD_STEINBERG -> "扩散量化误差，适合色彩渐变的视频。"
-        Dither.SIERRA2_4A -> "平衡色彩过渡与颗粒感，适合大多数视频。"
+        Dither.FLOYD_STEINBERG -> "扩散量化误差，适合色彩渐变的素材。"
+        Dither.SIERRA2_4A -> "平衡色彩过渡与颗粒感，适合大多数素材。"
     }
     Panel("抖动算法", ditherHint) {
         Choices(

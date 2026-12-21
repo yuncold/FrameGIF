@@ -86,7 +86,7 @@ internal fun TasksScreen(
     ) {
         item("tasks-heading") { PageHeading("转换队列", settings) }
         if (state.tasks.isEmpty() && state.history.isEmpty()) item("empty") {
-            BlankSlate("还没有任务", "添加一段视频，选好参数后就能在这里查看进度。", create)
+            BlankSlate("还没有任务", "添加视频或 GIF，选好参数后就能在这里查看进度。", create)
         }
         if (active.isNotEmpty()) {
             item("active") {
@@ -115,7 +115,7 @@ internal fun TasksScreen(
     }
     if (cancelAll) ConfirmAction(
         title = "取消全部任务？",
-        detail = "正在转换和等待中的视频都会停止，已经保存的 GIF 不受影响。",
+        detail = "正在转换和等待中的素材都会停止，已经保存的 GIF 不受影响。",
         positive = "全部取消",
         dismiss = { cancelAll = false },
         accept = { queue.cancelAll() },
@@ -164,7 +164,7 @@ private fun TaskItem(task: ConversionTask, queue: ConversionQueue, modifier: Mod
             } else {
                 val info = when (task.status) {
                     TaskStatus.CANCELLED -> "已取消"
-                    TaskStatus.FAILED -> task.error ?: "转换失败，请检查视频格式和剩余空间。"
+                    TaskStatus.FAILED -> task.error ?: "转换失败，请检查素材格式和剩余空间。"
                     else -> task.stage
                 }
                 Text(info, style = MaterialTheme.typography.bodyMedium)

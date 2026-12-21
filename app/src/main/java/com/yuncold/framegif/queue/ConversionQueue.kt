@@ -130,7 +130,7 @@ class ConversionQueue private constructor(private val app: Context) {
                     throw e
                 } catch (e: Throwable) {
                     errors++
-                    lastError = describe(e, "无法读取视频，请检查文件格式和剩余空间")
+                    lastError = describe(e, "无法读取素材，请检查文件格式和剩余空间")
                 } finally {
                     importingUri = null
                     releaseUnused(document)
@@ -138,7 +138,7 @@ class ConversionQueue private constructor(private val app: Context) {
                 }
                 mutableState.update { it.copy(imported = index + 1) }
             }
-            if (errors > 0) message("$errors 个视频导入失败。$lastError")
+            if (errors > 0) message("$errors 个素材导入失败。$lastError")
         } finally {
             mutableState.update { it.copy(importing = false) }
         }
@@ -365,7 +365,7 @@ class ConversionQueue private constructor(private val app: Context) {
             val reason = when {
                 attempt.cancelled -> null
                 attempt.interruption != null -> attempt.interruption
-                else -> describe(problem, "转换失败，请检查视频格式和剩余空间")
+                else -> describe(problem, "转换失败，请检查素材格式和剩余空间")
             }
             record.stopped(reason)
         }
@@ -428,7 +428,7 @@ class ConversionQueue private constructor(private val app: Context) {
     }
 
     private fun describe(e: Throwable?, fallback: String): String = when {
-        e is SecurityException || e is FileNotFoundException -> "源文件已移动或无法读取，请重新选择视频"
+        e is SecurityException || e is FileNotFoundException -> "源文件已移动或无法读取，请重新选择素材"
         e?.message?.contains("ENOSPC") == true -> "存储空间不足，请清理后重试"
         e is LinkageError -> "手机不支持当前转码组件，请检查应用版本"
         e is OutOfMemoryError -> "内存不足，请降低分辨率或缩短片段"

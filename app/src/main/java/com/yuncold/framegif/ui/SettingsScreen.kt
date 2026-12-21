@@ -7,6 +7,9 @@ import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -22,17 +25,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +51,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -52,11 +62,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import com.yuncold.framegif.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -73,6 +88,9 @@ internal fun SettingsScreen(
     dynamic: Boolean,
     bars: ThemeBars,
     active: Boolean,
+    updates: UpdateChecks,
+    focusProject: Boolean,
+    onFocused: () -> Unit,
     onAppearance: (Appearance) -> Unit,
     onDynamic: (Boolean) -> Unit,
     onBack: () -> Unit,
@@ -83,8 +101,22 @@ internal fun SettingsScreen(
     val themeSource = ThemeSource(appearance, dynamic, systemDark)
     var document by rememberSaveable { mutableStateOf<Document?>(null) }
     var settingsError by remember { mutableStateOf(false) }
-    val version = remember(context) {
-        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
+    val list = rememberLazyListState()
+    val flash = remember { Animatable(0f) }
+    LaunchedEffect(focusProject, document) {
+        flash.snapTo(0f)
+        if (focusProject && document == null) {
+            try {
+                // The project card is the last item. Start only once the circular reveal is complete.
+                list.animateScrollToItem((list.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
+                repeat(2) {
+                    flash.animateTo(1f, tween(155))
+                    flash.animateTo(0f, tween(245))
+                }
+            } finally {
+                onFocused()
+            }
+        }
     }
     val back: () -> Unit = { if (document != null) document = null else onBack() }
     BackHandler(enabled = active, onBack = back)
@@ -106,6 +138,7 @@ internal fun SettingsScreen(
             if (chosen != null) {
                 key(chosen) { DocumentView(chosen) }
             } else LazyColumn(
+                state = list,
                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -175,7 +208,7 @@ internal fun SettingsScreen(
                     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
                         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("相册 / Pictures / FrameGIF", style = MaterialTheme.typography.titleMedium)
-                            Text("视频仅在本机处理。删除作品记录会保留相册中的 GIF。", style = MaterialTheme.typography.bodyMedium)
+                            Text("素材仅在本机处理。删除作品记录会保留相册中的 GIF。", style = MaterialTheme.typography.bodyMedium)
                             TextButton(onClick = {
                                 settingsError = runCatching {
                                     context.startActivity(
@@ -203,15 +236,97 @@ internal fun SettingsScreen(
                         }
                     }
                 }
-                item {
-                    Text(
-                        "帧影 GIF ${version.orEmpty()}", Modifier.padding(12.dp),
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                item { SectionTitle("项目与更新") }
+                item(key = "project") {
+                    ProjectCard(updates.state, flash.value, updates::checkNow, updates::setAutomatic)
                 }
             }
         }
     }
+}
+
+@Composable
+private fun ProjectCard(
+    state: UpdateState, flash: Float, onCheck: () -> Unit, onAutomatic: (Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    var failed by remember { mutableStateOf(false) }
+    val version = state.available
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainer) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth().background(lerp(colors.surfaceContainer, colors.primaryContainer, flash))
+                    .clickable(role = Role.Button, onClickLabel = if (version == null) "打开 GitHub 仓库" else "查看最新发布") {
+                        failed = runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, state.projectTarget.toUri()))
+                        }.isFailure
+                    }.padding(start = 18.dp, end = 14.dp).heightIn(min = 76.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.size(36.dp).background(colors.tertiaryContainer, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Outlined.Info, null, Modifier.size(21.dp), tint = colors.onTertiaryContainer)
+                }
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    "关于 FrameGIF", Modifier.weight(1f).padding(vertical = 12.dp, horizontal = 2.dp),
+                    style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+                if (version == null) {
+                    FilledTonalButton(
+                        onClick = { failed = false; onCheck() },
+                        enabled = !state.checking,
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    ) { Text(if (state.checking) "检测中…" else "检测更新", maxLines = 1) }
+                } else {
+                    Text(
+                        version.removePrefix("v"), Modifier.widthIn(max = 120.dp),
+                        style = MaterialTheme.typography.titleMedium, color = colors.primary,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Canvas(Modifier.size(18.dp)) {
+                    val mid = Offset(size.width * .7f, size.height * .5f)
+                    val color = colors.onSurfaceVariant.copy(alpha = .7f)
+                    drawLine(color, Offset(size.width * .35f, size.height * .15f), mid, 1.8.dp.toPx(), StrokeCap.Round)
+                    drawLine(color, mid, Offset(size.width * .35f, size.height * .85f), 1.8.dp.toPx(), StrokeCap.Round)
+                }
+            }
+            val feedback = if (failed) "未能打开链接，请检查浏览器" else state.feedback
+            if (feedback != null) {
+                Text(
+                    feedback, Modifier.padding(start = 18.dp, end = 18.dp, bottom = 12.dp),
+                    style = MaterialTheme.typography.bodySmall, color = if (failed) colors.error else colors.onSurfaceVariant,
+                )
+            }
+            HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = colors.outlineVariant)
+            Row(
+                Modifier.fillMaxWidth().toggleable(
+                    value = state.automatic, role = Role.Switch, onValueChange = onAutomatic,
+                ).padding(18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("启动时检测更新", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (state.automatic) "联网查询 GitHub 上的最新版本" else "仅在手动检测时联网查询版本",
+                        style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = state.automatic, onCheckedChange = null)
+            }
+        }
+    }
+    Text(
+        "当前版本 ${BuildConfig.VERSION_NAME}", Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+        color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
+    )
 }
 
 @Composable

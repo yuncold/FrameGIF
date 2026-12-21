@@ -12,6 +12,14 @@ import org.junit.Test
 class GifSettingsTest {
     private val info = VideoInfo(1920, 1080, 5_000, 30.0, "h264")
 
+    @Test fun defaultsMatchNewAndResetDrafts() {
+        val options = GifSettings()
+        assertEquals(64, options.colors)
+        assertEquals(Palette.DIFF, options.palette)
+        assertEquals(Dither.BAYER, options.dither)
+        assertEquals(12, options.fps)
+    }
+
     @Test fun scaleHonoursSourcePixelsAndExplicitAxes() {
         assertEquals(OutputSize(480, 270), GifSettings().outputSize(info))
         assertEquals(OutputSize(720, 405), GifSettings(width = 0, height = 405).outputSize(info))
@@ -83,7 +91,7 @@ class GifSettingsTest {
             assertTrue(graph.contains("format=bgra,split"))
             assertTrue(graph.contains("stats_mode=${palette.name.lowercase()}"))
             assertEquals(palette == Palette.SINGLE, graph.contains(":new=1"))
-            assertTrue(graph.contains("paletteuse=dither=sierra2_4a"))
+            assertTrue(graph.contains("paletteuse=dither=bayer"))
         }
     }
 

@@ -21,7 +21,7 @@ PAGE = 16384
 ANDROID = '{http://schemas.android.com/apk/res/android}'
 APP_ID = 'com.yuncold.framegif'
 PERMISSIONS = {f'android.permission.{p}' for p in [
-    'POST_NOTIFICATIONS', 'WAKE_LOCK', 'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_DATA_SYNC',
+    'INTERNET', 'POST_NOTIFICATIONS', 'WAKE_LOCK', 'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_DATA_SYNC',
     'FOREGROUND_SERVICE_MEDIA_PROCESSING',
 ]} | {f'{APP_ID}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'}
 
@@ -56,7 +56,7 @@ def verify_manifest(path):
     public = [c.get(ANDROID + 'name') for c in app if c.get(ANDROID + 'exported') == 'true' and
               not c.get(ANDROID + 'permission')]
     require(public == [f'{APP_ID}.MainActivity'], ('Exported components', public))
-    print('PASS merged manifest. min 29, target 36, offline permission list, backup exclusions, private service, icon and theme')
+    print('PASS merged manifest. min 29, target 36, expected permission list, backup exclusions, private service, icon and theme')
 
 
 def verify_lib(blob, abi, name):

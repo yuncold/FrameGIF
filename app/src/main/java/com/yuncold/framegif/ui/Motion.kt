@@ -88,8 +88,18 @@ internal fun AnimatedContentTransitionScope<*>.siblingMotion(
 }
 
 /** One anchor per tab. During a slide both the incoming and outgoing gear are laid out. */
-internal class SettingsTrigger(val open: () -> Unit) {
-    var centerInRoot by mutableStateOf(Offset.Unspecified)
+internal class SettingsTrigger(
+    val phase: () -> Float,
+    private val navigate: (Boolean) -> Unit,
+) {
+    var centerInRoot = Offset.Unspecified
+    var origin = Offset.Unspecified
+        private set
+
+    fun open(focusProject: Boolean) {
+        origin = centerInRoot
+        navigate(focusProject)
+    }
 }
 
 internal fun revealRadius(center: Offset, size: Size): Float =
@@ -238,7 +248,7 @@ internal class ThemeReveal(
 }
 
 @Composable
-internal fun SettingsLayer(visible: Boolean, trigger: SettingsTrigger, content: @Composable () -> Unit) {
+internal fun SettingsLayer(visible: Boolean, trigger: SettingsTrigger, content: @Composable (Boolean) -> Unit) {
     AnimatedVisibility(
         visible, enter = EnterTransition.None, exit = ExitTransition.None, label = "设置圆形展开",
     ) {
@@ -257,7 +267,7 @@ internal fun SettingsLayer(visible: Boolean, trigger: SettingsTrigger, content: 
                 .activeDuringTransition(visible && transition.currentState == EnterExitState.Visible)
                 .onGloballyPositioned { origin = it.positionInRoot() }
                 .drawWithCache {
-                    val gear = trigger.centerInRoot
+                    val gear = trigger.origin
                     val center = if (gear.isSpecified) gear - origin else Offset(size.width, 0f)
                     val extent = revealRadius(center, size)
                     val mask = Path()
@@ -272,8 +282,7 @@ internal fun SettingsLayer(visible: Boolean, trigger: SettingsTrigger, content: 
                         }
                     }
                 },
-            content = content,
-        )
+        ) { content(visible && transition.currentState == EnterExitState.Visible) }
     }
 }
 

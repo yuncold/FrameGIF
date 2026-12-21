@@ -48,9 +48,9 @@ data class GifSettings(
     val speed: Double = 1.0,
     val direction: Direction = Direction.FORWARD,
     val loopCount: Int = 0,
-    val colors: Int = 256,
-    val dither: Dither = Dither.SIERRA2_4A,
-    val palette: Palette = Palette.FULL,
+    val colors: Int = 64,
+    val dither: Dither = Dither.BAYER,
+    val palette: Palette = Palette.DIFF,
     val targetBytes: Long? = null,
 ) : Serializable {
 
@@ -107,9 +107,9 @@ data class GifSettings(
     fun validationError(info: VideoInfo): String? {
         if (info.width < 2 || info.height < 2 || info.durationMs <= 0 ||
             !info.pixelAspectRatio.isFinite() || info.pixelAspectRatio <= 0.0
-        ) return "无法读取视频尺寸或时长，请更换视频"
+        ) return "无法读取素材尺寸或时长，请更换素材"
         if (startMs !in 0 until info.durationMs || clipDurationMs(info) <= 0) {
-            return "请选择视频范围内的片段，结束时间须晚于开始时间"
+            return "请选择素材范围内的片段，结束时间须晚于开始时间"
         }
         if (fps !in 1..60) return "帧率须为 1–60 帧/秒"
         if (speed !in 0.1..8.0) return "播放速度须为 0.1–8 倍"

@@ -41,6 +41,23 @@ fun main(args: Array<String>) {
             current = next
         }
     }
+    val source = File(work, "合成 video.gif")
+    val timeline = requireNotNull(GifTimeline.read(source.absolutePath))
+    check(timeline.info.durationMs == 1500L)
+    check(timeline.frames.map { it.start } == listOf(0L, 100L, 400L, 900L))
+    java.io.RandomAccessFile(source, "r").use { input ->
+        timeline.frames.forEachIndexed { index, frame ->
+            val patch = javax.imageio.ImageIO.read(timeline.patch(input, frame).inputStream())
+            check(patch.width == frame.width && patch.height == frame.height)
+            check(patch.getRGB(32 - frame.x, 24 - frame.y) and 255 == 32 + index * 64)
+        }
+    }
+    val gif = base.copy(width = 0)
+    run("gif-edit", "gif", gif.copy(startMs = 225, endMs = 1225), timeline.info)
+    run("gif-reverse", "gif", gif.copy(direction = Direction.REVERSE, width = 32, loopCount = 3), timeline.info, 0)
+    run("gif-tail", "gif", gif.copy(startMs = 1499, loopCount = 1), timeline.info)
+    run("gif-slow", "gif", gif.copy(speed = 0.5), timeline.info)
+    run("gif-bounce", "gif", gif.copy(direction = Direction.PING_PONG), timeline.info)
     run("mp4", "mp4", base)
     run("mkv", "mkv", base.copy(startMs = 500, endMs = 1500, width = 100, aspect = AspectRatio(1, 1),
         loopCount = 1, dither = Dither.NONE, colors = 32))
@@ -58,6 +75,14 @@ fun main(args: Array<String>) {
     run("noise-shared", "noise.mp4", base.copy(width = 0, fps = 12), VideoInfo(960, 540, 2_000, 12.0), 2L shl 30)
     run("compact", "mp4", base.copy(fps = 8, colors = 64, palette = Palette.DIFF, dither = Dither.BAYER))
     run("fast", "mp4", base.copy(endMs = 1000, fps = 60, width = 80))
+    val fastGif = File(work, "fast-1.gif").copyTo(File(work, "合成 video.reimport"))
+    val fastInfo = requireNotNull(GifTimeline.read(fastGif.absolutePath)).info
+    check(fastInfo.durationMs in 990L..1010L)
+    run("gif-fast", "reimport", base.copy(fps = 30, speed = 2.0, endMs = 990, width = 40,
+        aspect = AspectRatio(1, 1), palette = Palette.SINGLE), fastInfo)
     run("short", "mp4", base.copy(endMs = 10, loopCount = 1))
+    val still = File(work, "short-1.gif").copyTo(File(work, "合成 video.single"))
+    val stillInfo = requireNotNull(GifTimeline.read(still.absolutePath)).info
+    run("gif-single", "single", base.copy(loopCount = 1), stillInfo)
     run("tail", "mp4", base.copy(startMs = 1999, endMs = 2000, loopCount = 1))
 }

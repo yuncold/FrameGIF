@@ -4,7 +4,7 @@
 
 <h1 align="center">FrameGIF · 帧影 GIF</h1>
 
-<p align="center">一款为 Android 设计的离线视频转 GIF 工具。无广告，无需账号，视频留在本机。</p>
+<p align="center">在 Android 上把视频做成 GIF，或重新剪辑已有的动图。无广告，无需账号，素材留在本机。</p>
 
 <p align="center">
   <a href="https://github.com/yuncold/FrameGIF/releases/latest"><img alt="最新版本" src="https://img.shields.io/github/v/release/yuncold/FrameGIF?style=flat-square&amp;color=5865a5"></a>
@@ -39,12 +39,13 @@
 
 ## 特性
 
+- **GIF 二次编辑**　从文件选择器导入动图，或在作品预览里点「再次编辑」。视频和 GIF 可以一起编辑，导出会生成新文件。
 - **截取与裁剪**　拖动进度条预览原片，点起止时间精确到毫秒。可自由裁剪，也可锁定比例并指定输出尺寸。
 - **播放效果**　支持正放、倒放和往返，速度可调至 0.1–8 倍，循环次数由你决定。
 - **画质与体积**　提供小体积、均衡、高清三档预设。可按目标体积自动压缩，也可手动调整帧率、色数、调色板和抖动算法。
-- **批量制作**　多段视频可以共用一套输出参数，各自保留截取范围与构图。队列支持后台转换、取消和重试。
+- **批量制作**　多份素材可以共用一套输出参数，各自保留截取范围与构图。队列支持后台转换、取消和重试。
 - **Material Design 3（MD3）**　使用 Jetpack Compose 和 Material 3 Expressive，支持深浅主题、动态取色和跟随系统的过渡动效。
-- **离线处理**　只读取你选择的素材，无需联网权限。作品存入系统相册，可直接预览和分享。
+- **本地处理**　导入、预览、编辑和导出都可以离线完成。作品保存在系统相册，原文件保持不变。
 
 ## 下载
 
@@ -52,18 +53,24 @@
 
 | 设备 | 架构 | 安装包 |
 | --- | --- | --- |
-| Android 手机、平板和 ARM 模拟器 | `arm64-v8a` | [下载 ARM64 版](https://github.com/yuncold/FrameGIF/releases/download/v1.0.2/FrameGIF-1.0.2-arm64-v8a.apk) |
-| x86_64 安卓模拟器和兼容设备 | `x86_64` | [下载 x86_64 版](https://github.com/yuncold/FrameGIF/releases/download/v1.0.2/FrameGIF-1.0.2-x86_64.apk) |
+| Android 手机、平板和 ARM 模拟器 | `arm64-v8a` | [下载 ARM64 版](https://github.com/yuncold/FrameGIF/releases/download/v1.0.3/FrameGIF-1.0.3-arm64-v8a.apk) |
+| x86_64 安卓模拟器和兼容设备 | `x86_64` | [下载 x86_64 版](https://github.com/yuncold/FrameGIF/releases/download/v1.0.3/FrameGIF-1.0.3-x86_64.apk) |
 
 正式签名包由本仓库的 [GitHub Releases](https://github.com/yuncold/FrameGIF/releases) 发布。已有用户可直接覆盖安装。各版本的发布说明和 SHA-256 校验值见对应发布页。
 
 ## 快速上手
 
-1. 在「创作」中选择一段或多段视频。在「截取」中拖动两个手柄，点播放键预览选段。
-2. 在「画面」里裁剪、设置宽度，按需调整「播放」和「画质」。第一次可以试试 **3–5 秒、宽 480 像素、均衡画质**。
+1. 在「创作」中选择视频或 GIF，可多选。在「截取」中拖动两个手柄，点播放键预览选段。
+2. 在「画面」里裁剪、设置宽度，按需调整「播放」和「画质」。第一次可以试试 **3–5 秒、宽 480 像素、12 帧/秒**。
 3. 点「导出 GIF」，在「队列」中查看进度。成品保存在 `Pictures/FrameGIF/`，也可以在「作品」中分享。
 
 想让动图更小，建议先缩短片段或降低宽度，再设定目标体积。更多参数和批量同步方法见[使用指南](docs/USAGE.md)。
+
+## 更新检测与联网
+
+**检测更新需要联网，可在「设置 → 项目与更新」中关闭「启动时检测更新」。** 该开关默认开启，每次启动时向 GitHub 查询一次最新正式版。关闭后，只有手动点击「检测更新」才会发起版本查询。查询不上传视频、GIF 或文件名，也不会自动下载安装包。
+
+发现新版时，右上角会短暂显示「有更新」。点提示可直达设置中的版本号，再点该行打开最新发布页。没有新版或自动检测失败时不会打扰你。
 
 ## 从源码构建
 
@@ -81,7 +88,7 @@ Windows 下将 `./gradlew` 换成 `.\gradlew.bat`。也可以在 Android Studio 
 
 ## 参与项目
 
-欢迎通过 [Issues](https://github.com/yuncold/FrameGIF/issues) 反馈问题或提出建议。报告预览或导出异常时，请附上设备型号、Android 版本、视频编码和复现步骤。提交 PR 前请运行单元测试和 Lint。
+欢迎通过 [Issues](https://github.com/yuncold/FrameGIF/issues) 反馈问题或提出建议。报告预览或导出异常时，请附上设备型号、Android 版本、素材格式和复现步骤。提交 PR 前请运行单元测试和 Lint。
 
 ## 许可证
 

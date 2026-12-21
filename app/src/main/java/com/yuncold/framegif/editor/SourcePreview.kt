@@ -110,13 +110,13 @@ internal fun SourcePreview(
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-            PreviewTransport(player, info.durationMs)
+            PreviewTransport(player, info.durationMs, info.codec == "gif")
         }
     }
 }
 
 @Composable
-private fun PreviewTransport(player: SourcePlayer, duration: Long) {
+private fun PreviewTransport(player: SourcePlayer, duration: Long, gif: Boolean) {
     val pos = player.position
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp),
@@ -135,7 +135,7 @@ private fun PreviewTransport(player: SourcePlayer, duration: Long) {
         Column(horizontalAlignment = Alignment.End) {
             Text(clock(pos), style = MaterialTheme.typography.labelLarge)
             Text(
-                "原片 ${clock(duration, false)}",
+                if (gif) "GIF ${clock(duration)}" else "原片 ${clock(duration, false)}",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.labelSmall,
             )

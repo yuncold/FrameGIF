@@ -56,9 +56,9 @@ object GifCommands {
         memoryHeadroom: Long? = null,
     ): List<List<String>> {
         settings.validationError(info)?.let { throw IllegalArgumentException(it) }
-        require(setOf(input, output, paletteFile).size == 3) { "视频、调色板和导出路径不能相同" }
+        require(setOf(input, output, paletteFile).size == 3) { "素材、调色板和导出路径不能相同" }
         require(listOf(input, output, paletteFile).all { it.isNotBlank() && '\u0000' !in it }) {
-            "视频或导出路径无效"
+            "素材或导出路径无效"
         }
         val rect = settings.pixelCrop(info)
         val size = settings.outputSize(info)
@@ -85,22 +85,32 @@ object GifCommands {
             cores >= 4 -> "2"
             else -> "1"
         }
+        // GIF frames may depend on earlier patches. Decode from the start and
+        // sample original timestamps, including the frame held across a trim point.
+        val gif = info.codec == "gif"
+        val inputOptions = if (gif) {
+            listOf("-f", "gif", "-ignore_loop", "1", "-min_delay", "1", "-t", seconds(settings.startMs + requested))
+        } else listOf("-ss", seconds(start), "-t", seconds(duration))
         val source = listOf(
             "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-filter_complex_threads", filterThreads,
-        ) + localOptions + listOf(
-            "-ss", seconds(start), "-t", seconds(duration),
-            "-threads", decoderThreads.toString(), "-i", input,
-        )
-        val picture = "[${stream(info)}]settb=AVTB,setpts=(PTS-STARTPTS)/${settings.speed}," +
-            "fps=fps=$fps:start_time=0:eof_action=pass,trim=end_frame=$count," +
+        ) + localOptions + inputOptions + listOf("-threads", decoderThreads.toString(), "-i", input)
+        val origin = if (gif) "PTS-STARTPTS-${settings.startMs * 1000}" else "PTS-STARTPTS"
+        val sampling = if (gif) {
+            "fps=fps=$fps:start_time=0:round=up:eof_action=pass,tpad=stop_mode=clone:stop=$count"
+        } else "fps=fps=$fps:start_time=0:eof_action=pass"
+        val picture = "[${stream(info)}]settb=AVTB,setpts=($origin)/${settings.speed}," +
+            "$sampling,trim=end_frame=$count," +
             "crop=w=${rect.width}:h=${rect.height}:x=${rect.x}:y=${rect.y}:exact=1," +
             "scale=${size.width}:${size.height}:flags=lanczos,setsar=1,format=bgra"
         // Keep the same histogram whether we reuse frames or run the two passes separately.
-        val histogram = if (!perFrame && count > 12_000_000L / (size.width * size.height)) {
+        val histogram = if (!gif && !perFrame && count > 12_000_000L / (size.width * size.height)) {
             "format=rgb565le,format=bgra,"
         } else ""
-        val generate = histogram + "palettegen=max_colors=${settings.colors}:stats_mode=${settings.palette.name.lowercase()}" +
-            ":reserve_transparent=0"
+        // DIFF counts pixels from the earlier of two differing frames. Flush the final
+        // held color on the statistics branch only, without extending playback.
+        val flush = if (gif && settings.palette == Palette.DIFF) "tpad=stop=1:color=black@0," else ""
+        val generate = histogram + flush + "palettegen=max_colors=${settings.colors}:stats_mode=${settings.palette.name.lowercase()}" +
+            ":reserve_transparent=${if (gif) 1 else 0}"
         // Error diffusion depends on earlier pixels. Only reuse unchanged regions for independent pixels.
         val rectangle = shared && settings.palette == Palette.DIFF && size.width * size.height <= 1_048_576 &&
             (settings.dither == Dither.BAYER || settings.dither == Dither.NONE)

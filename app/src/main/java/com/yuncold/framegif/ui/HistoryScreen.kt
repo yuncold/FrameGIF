@@ -214,7 +214,9 @@ private fun rememberGif(uri: Uri?): Preview {
 }
 
 @Composable
-internal fun ResultPreview(result: ConversionTask, queue: ConversionQueue, close: () -> Unit) {
+internal fun ResultPreview(
+    result: ConversionTask, queue: ConversionQueue, edit: ((Uri) -> Unit)?, close: () -> Unit,
+) {
     val context = LocalContext.current
     val preview = rememberGif(result.outputUri)
     val scope = rememberCoroutineScope()
@@ -295,6 +297,11 @@ internal fun ResultPreview(result: ConversionTask, queue: ConversionQueue, close
                         Spacer(Modifier.width(8.dp))
                         Text("分享 GIF")
                     }
+                    OutlinedButton(
+                        onClick = { result.outputUri?.let { edit?.invoke(it) } },
+                        enabled = edit != null && result.outputUri != null,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    ) { Text("再次编辑") }
                     OutlinedButton(
                         onClick = { open(false) }, enabled = result.outputUri != null,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),

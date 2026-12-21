@@ -91,7 +91,7 @@ object GifEngine {
     ): GifResult {
         val directory = output.parentFile ?: throw ConversionError("导出目录无效")
         if (!directory.isDirectory || output.exists()) throw ConversionError("导出路径不可用，请重试")
-        report(0f, "读取视频信息")
+        report(0f, "读取素材信息")
         val info = if (inputUri == null) NativeVideo.probe(source) else inspect(inputUri, source)
         requested.validationError(info)?.let { throw ConversionError(it) }
         val attempts = if (requested.targetBytes == null) 1 else GifCommands.MAX_ATTEMPTS
@@ -147,7 +147,7 @@ object GifEngine {
                 options = GifCommands.nextAttempt(info, options, length) ?: break
             }
             currentCoroutineContext().ensureActive()
-            val selected = bestFile ?: throw ConversionError("视频没有生成可用的 GIF")
+            val selected = bestFile ?: throw ConversionError("素材没有生成可用的 GIF")
             val bytes = selected.length()
             val size = bestOptions.outputSize(info)
             val warning = when {
@@ -176,7 +176,7 @@ object GifEngine {
             data.seek(data.length() - 1)
             signature == "GIF89a" && width == size.width && height == size.height && data.read() == 0x3b
         }
-        if (!valid) throw ConversionError("没有得到完整的 GIF，请检查视频片段和可用空间")
+        if (!valid) throw ConversionError("没有得到完整的 GIF，请检查素材片段和可用空间")
     }
 
     private suspend fun <T> withInput(
@@ -189,9 +189,9 @@ object GifEngine {
             val path = uri.path?.takeIf { it.startsWith('/') } ?: throw ConversionError("本地文件路径无效")
             return action(path)
         }
-        if (uri.scheme != "content") throw ConversionError("请选择本地视频文件")
+        if (uri.scheme != "content") throw ConversionError("请选择本地素材文件")
         val descriptor = context.contentResolver.openFileDescriptor(uri, "r")
-            ?: throw ConversionError("无法打开视频，请重新选择文件")
+            ?: throw ConversionError("无法打开素材，请重新选择文件")
         descriptor.use { pfd ->
             val path = "/proc/self/fd/${pfd.fd}"
             val reopenable = runCatching {
@@ -205,7 +205,7 @@ object GifEngine {
         val copy = File.createTempFile("framegif-source-", ".video", tempDir)
         try {
             val stream = context.contentResolver.openInputStream(uri)
-                ?: throw ConversionError("无法读取源视频")
+                ?: throw ConversionError("无法读取源素材")
             stream.use { input ->
                 copy.outputStream().use { sink ->
                     val buffer = ByteArray(128 * 1024)
@@ -227,12 +227,12 @@ object GifEngine {
         try {
             block()
         } catch (_: SecurityException) {
-            throw ConversionError("视频读取权限已失效，请重新选择文件")
+            throw ConversionError("素材读取权限已失效，请重新选择文件")
         } catch (_: IOException) {
-            throw ConversionError("文件读写失败，请检查源视频和可用存储空间")
+            throw ConversionError("文件读写失败，请检查源素材和可用存储空间")
         } catch (error: Error) {
             if (error !is LinkageError && error.cause !is LinkageError) throw error
-            throw ConversionError("无法加载视频转换组件，请检查安装包与设备是否兼容")
+            throw ConversionError("无法加载素材转换组件，请检查安装包与设备是否兼容")
         }
     }
 }

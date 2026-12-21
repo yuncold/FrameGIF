@@ -80,7 +80,7 @@ internal fun StudioScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Busy()
                             Spacer(Modifier.width(12.dp))
-                            Text("读取视频信息", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            Text("读取素材信息", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                         }
                         LinearProgressIndicator(
                             progress = { progress.value },
@@ -102,7 +102,7 @@ internal fun StudioScreen(
                             ActionButton(onClick = edit, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
                                 Icon(Icons.Default.Edit, null, Modifier.size(20.dp))
                                 Spacer(Modifier.width(10.dp))
-                                Text("编辑视频")
+                                Text("编辑素材")
                             }
                         }
                     }
@@ -169,12 +169,12 @@ private fun ImportCard(pick: () -> Unit, modifier: Modifier) {
             val wide = maxWidth >= 480.dp && LocalDensity.current.fontScale < 1.4f
             val intro: @Composable () -> Unit = {
                 Text(
-                    "视频转 GIF", Modifier.semantics { heading() },
+                    "制作 GIF", Modifier.semantics { heading() },
                     textAlign = TextAlign.Center, style = MaterialTheme.typography.headlineLarge,
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "可多选视频，全部在本机处理", textAlign = TextAlign.Center,
+                    "视频转 GIF，也能重新编辑动图", textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.bodyLarge, color = palette.subtitle,
                 )
                 Spacer(Modifier.height(22.dp))
@@ -184,7 +184,7 @@ private fun ImportCard(pick: () -> Unit, modifier: Modifier) {
                 ) {
                     Icon(Icons.Default.Add, null)
                     Spacer(Modifier.width(8.dp))
-                    Text("选择视频", style = MaterialTheme.typography.titleMedium)
+                    Text("选择视频或 GIF", style = MaterialTheme.typography.titleMedium)
                 }
             }
             if (wide) {
