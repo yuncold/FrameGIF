@@ -5,7 +5,7 @@
 | 目录 | 内容 |
 | --- | --- |
 | `app/src/main/` | [界面](../app/src/main/java/com/yuncold/framegif/ui/FrameGifApp.kt)、[编辑器](../app/src/main/java/com/yuncold/framegif/editor/EditorScreen.kt)、[转码引擎](../app/src/main/java/com/yuncold/framegif/engine/GifEngine.kt)和[任务队列](../app/src/main/java/com/yuncold/framegif/queue/ConversionQueue.kt) |
-| `app/src/test/` | 动图时间轴、版本检查、预览定位、导出参数、视频信息缓存、批量编辑和动效的 JVM 单元测试 |
+| `app/src/test/` | 动图时间轴、预览定位、导出参数、视频信息缓存、批量编辑和动效的 JVM 单元测试 |
 | `qa/` | [合成视频与 GIF 转换测试](../qa/check_media.py)、[安装包检查](../qa/check_apk.py)和[源码打包](../qa/source_zip.py) |
 | `artwork/` | [图标源文件](../artwork/framegif.svg)、预览和生成脚本 |
 | `docs/` | 构建指南、[验收报告](ACCEPTANCE.md)和第三方组件声明 |
@@ -28,17 +28,21 @@ Release 输出到 `app/build/outputs/apk/release/app-<abi>-release-unsigned.apk`
 
 ## 发布签名
 
-正式版应用 ID 为 `com.yuncold.framegif`。在 Android Studio 中选 Build → Generate Signed App Bundle or APK → APK，选择 `app` 与 `release`，使用你自己保管的签名密钥。保持 v2、v3 签名并妥善保存密钥，避免在仓库、共享文件夹、命令历史中存放私钥或密码。交付的已签名 APK 可直接安装，源码 ZIP 不含发布私钥。自签版本的签名若不同，Android 会拒绝覆盖安装。开发时可用独立应用 ID，避免影响原有应用数据。
+正式版应用 ID 为 `com.yuncold.framegif`。在 Android Studio 中选 Build → Generate Signed App Bundle or APK → APK，选择 `app` 与 `release`，使用你自己保管的签名密钥。保持 v2、v3 签名并妥善保存密钥，避免在仓库、共享文件夹、命令历史中存放私钥或密码。交付的已签名 APK 可直接安装，源码 ZIP 不含发布私钥。自签版本的签名若不同，Android 会拒绝覆盖安装。开发测试版使用独立应用 ID `dev.yuncold.framegif`，安装后与正式版并存。
 
 发布版启用 R8、资源缩减、DEX 和原生库压缩。安装时由 Android 解压对应架构的原生库。FFmpegKit 的 JNI 入口和回调保留规则在 `app/proguard-rules.pro`，授权资源由 `app/src/main/res/raw/framegif_keep.xml` 保留。
 
-先构建 Release，在项目根目录运行以下检查。需配置 `ANDROID_HOME`、JDK 17 和 Python 3.10+。脚本使用构建元数据校验版本、ABI、权限、DEX、JNI 名称、许可证和 ELF 对齐。签名模式还会检查 v2 与 v3，使用 `--certificate` 可指定预期证书 SHA-256。
+先构建 Release，在项目根目录运行以下检查。需准备 Android SDK、JDK 17 和 Python 3.10+。脚本检查版本、ABI、权限、DEX、JNI 名称、许可证和 ELF 对齐。权限校验会拒绝包含 `android.permission.INTERNET` 的包。SDK 通过 `ANDROID_HOME` 指定，默认使用项目内 `.tools/android-sdk`。Java 依次从 `JAVA_HOME`、项目内 `.tools/jdk17` 和 PATH 查找。Windows 可将示例中的 `python3` 换成 `python`。
+
+签名模式还会检查 v2 与 v3，可用 `--certificate` 指定预期证书 SHA-256。执行示例前请替换 `<version>` 和 APK 路径，开发测试版需指定 `--application-id dev.yuncold.framegif`。
 
 ```sh
 python3 qa/check_apk.py --unsigned --abi arm64-v8a
 python3 qa/check_apk.py --unsigned --abi x86_64
-python3 qa/check_apk.py --abi arm64-v8a --tag v1.0.3 dist/FrameGIF-1.0.3-arm64-v8a.apk
-python3 qa/check_apk.py --abi x86_64 --tag v1.0.3 dist/FrameGIF-1.0.3-x86_64.apk
+python3 qa/check_apk.py --abi arm64-v8a --tag 'v<version>' 'dist/FrameGIF-<version>-arm64-v8a.apk'
+python3 qa/check_apk.py --abi x86_64 --tag 'v<version>' 'dist/FrameGIF-<version>-x86_64.apk'
+python3 qa/check_apk.py --application-id dev.yuncold.framegif --abi arm64-v8a 'dist/FrameGIF-<version>-arm64-v8a.apk'
+python3 qa/check_apk.py --application-id dev.yuncold.framegif --abi x86_64 'dist/FrameGIF-<version>-x86_64.apk'
 ```
 
 ## GitHub Actions

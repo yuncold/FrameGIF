@@ -57,9 +57,12 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -151,7 +154,13 @@ internal fun FrameGifApp(window: Window, destinations: Flow<Page>) {
     var openAfterImport by rememberSaveable { mutableStateOf(false) }
     var reeditFrom by rememberSaveable { mutableStateOf<Int?>(null) }
     var editingWork by rememberSaveable { mutableStateOf<String?>(null) }
-    var previewId by rememberSaveable { mutableStateOf<String?>(null) }
+    var previewId by remember { mutableStateOf<String?>(null) }
+    var previewOrigin by remember { mutableStateOf<ResultOrigin?>(null) }
+    var contentPosition by remember { mutableStateOf(Offset.Zero) }
+    fun dismissPreview() {
+        previewId = null
+        previewOrigin = null
+    }
     val pageState = rememberSaveableStateHolder()
 
     fun message(text: String) {
@@ -177,22 +186,13 @@ internal fun FrameGifApp(window: Window, destinations: Flow<Page>) {
             pick.launch(arrayOf("video/*", "image/gif", "application/x-matroska", "application/mp4"))
         }.onFailure { message("无法打开系统文件选择器，请检查文件管理应用") }
     }
-    val selectResult: (ConversionTask) -> Unit = { previewId = it.id }
-    val updates = viewModel<Updates>().checks
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val lifecycleState by lifecycle.currentStateAsState()
-    var focusProject by rememberSaveable { mutableStateOf(false) }
-    // One clock for the three tabs. Switching pages must not restart the two-second hold.
-    val showUpdate = updates.state.announce && lifecycleState == Lifecycle.State.RESUMED &&
-        !editing && !settings && previewId == null
-    val pill = rememberUpdatePill(showUpdate, updates)
-    val settingsTriggers = remember(updates, pill) {
+    val selectResult: (ConversionTask, ResultOrigin) -> Unit = { task, origin ->
+        previewOrigin = origin
+        previewId = task.id
+    }
+    val settingsTriggers = remember {
         Page.entries.associateWith {
-            SettingsTrigger(phase = { pill.value }) { expanded ->
-                focusProject = expanded && updates.state.announce
-                updates.consume()
-                settings = true
-            }
+            SettingsTrigger { settings = true }
         }
     }
     LaunchedEffect(queue) { queue.messages.collect { message(it) } }
@@ -203,7 +203,7 @@ internal fun FrameGifApp(window: Window, destinations: Flow<Page>) {
                 message("请先退出编辑，再查看${target.title}")
             } else {
                 settings = false
-                previewId = null
+                dismissPreview()
                 openAfterImport = false
                 page = target
             }
@@ -230,12 +230,15 @@ internal fun FrameGifApp(window: Window, destinations: Flow<Page>) {
     }
 
     val selected = state.history.firstOrNull { it.id == previewId }
+    LaunchedEffect(previewId, selected) {
+        if (previewId != null && selected == null) dismissPreview()
+    }
     BackHandler(!editing && !settings && selected == null && page != Page.Studio) {
-        previewId = null
+        dismissPreview()
         page = Page.Studio
     }
     FrameTheme(window, appearance, dynamic) { bars ->
-        Surface(Modifier.fillMaxSize()) {
+        Surface(Modifier.fillMaxSize().onGloballyPositioned { contentPosition = it.positionInRoot() }) {
             val screen = if (editing && state.videos.isNotEmpty()) Screen.Editor else Screen.Main
             ScreenTransition(screen) { destination ->
                 when (destination) {
@@ -267,7 +270,7 @@ internal fun FrameGifApp(window: Window, destinations: Flow<Page>) {
                         SnackbarHost(snackbars, Modifier.align(Alignment.TopCenter).safeDrawingPadding())
                     }
                     Screen.Main -> Scaffold(
-                        modifier = Modifier.activeDuringTransition(!settings),
+                        modifier = Modifier.activeDuringTransition(!settings && previewId == null),
                         contentWindowInsets = WindowInsets.safeDrawing,
                         snackbarHost = { SnackbarHost(snackbars) },
                         bottomBar = {
@@ -311,14 +314,17 @@ internal fun FrameGifApp(window: Window, destinations: Flow<Page>) {
                                                 showTasks = { page = Page.Tasks },
                                                 showHistory = { page = Page.History },
                                                 preview = selectResult,
+                                                selectedId = selected?.id,
                                             )
                                             Page.Tasks -> TasksScreen(
                                                 state, queue, trigger, selectResult,
+                                                selectedId = selected?.id,
                                                 create = { page = Page.Studio },
                                             )
                                             Page.History -> HistoryScreen(
                                                 state.history, queue, trigger, selectResult,
                                                 create = { page = Page.Studio },
+                                                selectedId = selected?.id,
                                             )
                                         }
                                     }
@@ -331,9 +337,6 @@ internal fun FrameGifApp(window: Window, destinations: Flow<Page>) {
             SettingsLayer(settings, settingsTriggers.getValue(page)) { revealed ->
                 SettingsScreen(
                     appearance, dynamic, bars, active = settings,
-                    updates = updates,
-                    focusProject = revealed && focusProject,
-                    onFocused = { focusProject = false },
                     onAppearance = {
                         appearance = it
                         prefs.edit().putString("mode", it.name).apply()
@@ -344,18 +347,18 @@ internal fun FrameGifApp(window: Window, destinations: Flow<Page>) {
                     },
                     onBack = {
                         settings = false
-                        focusProject = false
                     },
                 )
             }
-            selected?.let { result ->
-                ResultPreview(result, queue, edit = if (state.importing) null else { uri ->
-                    previewId = null
+            val origin = previewOrigin
+            if (selected != null && origin != null) {
+                ResultPreview(selected, queue, origin, contentPosition, edit = if (state.importing) null else { uri ->
+                    dismissPreview()
                     page = Page.Studio
                     reeditFrom = state.videos.size
                     queue.importVideos(listOf(uri))
                     openAfterImport = true
-                }) { previewId = null }
+                }, close = ::dismissPreview)
             }
         }
     }

@@ -55,7 +55,8 @@ internal fun TasksScreen(
     state: QueueState,
     queue: ConversionQueue,
     settings: SettingsTrigger,
-    preview: (ConversionTask) -> Unit,
+    preview: (ConversionTask, ResultOrigin) -> Unit,
+    selectedId: String?,
     create: () -> Unit,
 ) {
     val active = state.tasks.filter { it.active }
@@ -106,7 +107,8 @@ internal fun TasksScreen(
             items(recent, key = { it.id }) { task ->
                 if (task.status == TaskStatus.SUCCEEDED) {
                     ResultRow(
-                        task, onOpen = { preview(task) }, modifier = Modifier.animateItem(),
+                        task, onOpen = { preview(task, it) }, modifier = Modifier.animateItem(),
+                        hidden = task.id == selectedId,
                         savedPhase = if (task.id == completed) savedPhase.asState() else null,
                     )
                 } else TaskItem(task, queue, Modifier.animateItem())

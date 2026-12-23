@@ -66,6 +66,13 @@ internal val Settle = CubicBezierEasing(.18f, .85f, .22f, 1f)
 private val PageEasing = CubicBezierEasing(.25f, .08f, .17f, 1f)
 internal val PageSlideSpec = tween<IntOffset>(365, easing = PageEasing)
 
+internal fun aboutPopupTarget(viewport: Size, margin: Float, maximum: Size): Rect {
+    val width = (viewport.width - 2 * margin).coerceIn(minOf(1f, viewport.width), maximum.width)
+    val height = (viewport.height - 2 * margin).coerceIn(minOf(1f, viewport.height), maximum.height)
+    val size = Size(width, height)
+    return Rect(Offset((viewport.width - width) / 2f, (viewport.height - height) / 2f), size)
+}
+
 internal fun pageDirection(from: Page, to: Page) =
     if (to.ordinal > from.ordinal) SlideDirection.Start else SlideDirection.End
 
@@ -89,16 +96,15 @@ internal fun AnimatedContentTransitionScope<*>.siblingMotion(
 
 /** One anchor per tab. During a slide both the incoming and outgoing gear are laid out. */
 internal class SettingsTrigger(
-    val phase: () -> Float,
-    private val navigate: (Boolean) -> Unit,
+    private val navigate: () -> Unit,
 ) {
     var centerInRoot = Offset.Unspecified
     var origin = Offset.Unspecified
         private set
 
-    fun open(focusProject: Boolean) {
+    fun open() {
         origin = centerInRoot
-        navigate(focusProject)
+        navigate()
     }
 }
 

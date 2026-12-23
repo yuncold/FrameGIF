@@ -93,7 +93,13 @@ def main():
     args = parser.parse_args()
     selected = contents()
     payload = make_zip(selected)
-    version = re.search(rb"versionName\s+'([0-9.]+)'", selected['FrameGIF/app/build.gradle'])[1].decode()
+    version_match = re.search(
+        rb"versionName\s+'([0-9]+\.[0-9]+\.[0-9]+(?:-dev\.[0-9]+)?)'",
+        selected['FrameGIF/app/build.gradle'],
+    )
+    if not version_match:
+        raise ValueError('Expected a numeric release or dev versionName in app/build.gradle')
+    version = version_match[1].decode('ascii')
     target = ROOT / 'dist' / f'FrameGIF-{version}-source-{digest(payload)[:12]}.zip'
     if target.resolve() != target:
         raise ValueError('Output path is redirected')

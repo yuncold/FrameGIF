@@ -46,6 +46,7 @@
 - **批量制作**　多份素材可以共用一套输出参数，各自保留截取范围与构图。队列支持后台转换、取消和重试。
 - **Material Design 3（MD3）**　使用 Jetpack Compose 和 Material 3 Expressive，支持深浅主题、动态取色和跟随系统的过渡动效。
 - **本地处理**　导入、预览、编辑和导出都可以离线完成。作品保存在系统相册，原文件保持不变。
+- **原位展开动效**　作品磁贴会扩张为详情页，设置中的 FrameGIF 入口会展开为居中关于浮窗；关闭或返回时沿原路径缩回。
 
 ## 下载
 
@@ -53,8 +54,8 @@
 
 | 设备 | 架构 | 安装包 |
 | --- | --- | --- |
-| Android 手机、平板和 ARM 模拟器 | `arm64-v8a` | [下载 ARM64 版](https://github.com/yuncold/FrameGIF/releases/download/v1.0.3/FrameGIF-1.0.3-arm64-v8a.apk) |
-| x86_64 安卓模拟器和兼容设备 | `x86_64` | [下载 x86_64 版](https://github.com/yuncold/FrameGIF/releases/download/v1.0.3/FrameGIF-1.0.3-x86_64.apk) |
+| Android 手机、平板和 ARM 模拟器 | `arm64-v8a` | [下载 ARM64 版](https://github.com/yuncold/FrameGIF/releases/download/v1.0.4/FrameGIF-1.0.4-arm64-v8a.apk) |
+| x86_64 安卓模拟器和兼容设备 | `x86_64` | [下载 x86_64 版](https://github.com/yuncold/FrameGIF/releases/download/v1.0.4/FrameGIF-1.0.4-x86_64.apk) |
 
 正式签名包由本仓库的 [GitHub Releases](https://github.com/yuncold/FrameGIF/releases) 发布。已有用户可直接覆盖安装。各版本的发布说明和 SHA-256 校验值见对应发布页。
 
@@ -66,11 +67,11 @@
 
 想让动图更小，建议先缩短片段或降低宽度，再设定目标体积。更多参数和批量同步方法见[使用指南](docs/USAGE.md)。
 
-## 更新检测与联网
+## 版本信息与离线使用
 
-**检测更新需要联网，可在「设置 → 项目与更新」中关闭「启动时检测更新」。** 该开关默认开启，每次启动时向 GitHub 查询一次最新正式版。关闭后，只有手动点击「检测更新」才会发起版本查询。查询不上传视频、GIF 或文件名，也不会自动下载安装包。
+当前正式版为 **1.0.4**，应用 ID 为 `com.yuncold.framegif`，支持 Android 10 及以上。旧版正式包可直接覆盖更新，应用数据与已导出的作品保持不变。用于体验动画的 `dev.yuncold.framegif` 本地版与正式版相互独立。
 
-发现新版时，右上角会短暂显示「有更新」。点提示可直达设置中的版本号，再点该行打开最新发布页。没有新版或自动检测失败时不会打扰你。
+「设置」底部的 FrameGIF 入口会从原位置展开为居中浮窗。点击关闭、浮窗外空白或系统返回，都会沿原路径缩回。作品磁贴也会从原位置展开为详情页。应用完全离线，不进行版本检查、不声明网络权限。项目地址交给系统浏览器或设备上关联的应用打开。
 
 ## 从源码构建
 

@@ -7,6 +7,7 @@ import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
 import androidx.compose.animation.core.TargetBasedAnimation
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -17,22 +18,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MotionTest {
-    @Test fun updatePillSettlesWithReadableLabelAndReturnsToGear() {
-        assertEquals(2_000L, UpdateHoldMillis)
-        val poses = (0..100).map { UpdatePose(it / 100f) }
-        assertEquals(0f, poses.first().width, .001f)
-        assertEquals(0f, poses.first().turn, .001f)
-        assertTrue(poses.maxOf { it.width } in 1.02f..1.2f)
-        assertTrue(poses[42].letter(0) > poses[42].letter(2))
-        assertTrue(poses.all { it.width >= 0f && it.tint in 0f..1f })
-        with(poses.last()) {
-            assertEquals(1f, width, .001f)
-            assertEquals(1f, arrow, .001f)
-            assertEquals(0f, spark, .001f)
-            repeat(3) { assertEquals(1f, letter(it), .001f) }
-        }
-    }
-
     @Test fun lightArtworkKeepsContrastWithWallpaperAndDefaultColors() {
         val periwinkle = Day.copy(
             primary = Color(0xFF545D88), primaryContainer = Color(0xFFBDC7FA),
@@ -207,6 +192,64 @@ class MotionTest {
         layers.clear()
         assertEquals(null, bars.statusLight)
         assertEquals(null, bars.navigationLight)
+    }
+
+    @Test fun resultDetailsOpenFromTheTileAndReturnToIt() {
+        for (tile in listOf(Rect(18f, 92f, 374f, 194f), Rect(320f, 680f, 1000f, 795f))) {
+            val details = Rect(16f, 44f, 416f, 780f)
+            val open = TargetBasedAnimation(ResultOpenSpec, Float.VectorConverter, 0f, 1f)
+            val close = TargetBasedAnimation(ResultCloseSpec, Float.VectorConverter, 1f, 0f)
+            assertEquals(tile, resultBounds(tile, details, open.getValueFromNanos(0)))
+            assertEquals(details, resultBounds(tile, details, open.getValueFromNanos(open.durationNanos)))
+            assertEquals(details, resultBounds(tile, details, close.getValueFromNanos(0)))
+            assertEquals(tile, resultBounds(tile, details, close.getValueFromNanos(close.durationNanos)))
+            for (step in 0..100) {
+                val f = step / 100f
+                val bounds = resultBounds(tile, details, f)
+                assertTrue(bounds.left in minOf(tile.left, details.left)..maxOf(tile.left, details.left))
+                assertTrue(bounds.right in minOf(tile.right, details.right)..maxOf(tile.right, details.right))
+                assertTrue(bounds.width > 0f && bounds.height > 0f)
+            }
+        }
+    }
+
+    @Test fun resultDetailsCanReverseBeforeTheyOpenWithoutMovingTheStartFrame() {
+        val tile = Rect(18f, 630f, 374f, 732f)
+        val details = Rect(16f, 48f, 416f, 780f)
+        val open = TargetBasedAnimation(ResultOpenSpec, Float.VectorConverter, 0f, 1f)
+        for (age in listOf(40L, 80L, 170L, 320L)) {
+            val phase = open.getValueFromNanos(age * 1_000_000)
+            val close = TargetBasedAnimation(ResultCloseSpec, Float.VectorConverter, phase, 0f)
+            assertEquals(resultBounds(tile, details, phase), resultBounds(tile, details, close.getValueFromNanos(0)))
+            assertEquals(tile, resultBounds(tile, details, close.getValueFromNanos(close.durationNanos)))
+        }
+        val middle = resultBounds(tile, details, .5f)
+        assertTrue(middle.width > (tile.width + details.width) / 2f)
+        assertEquals((tile.height + details.height) / 2f, middle.height, .001f)
+    }
+
+    @Test fun aboutPopupStaysCenteredAndFitsPhoneLandscapeAndTabletViewports() {
+        val maximum = Size(400f, 248f)
+        val margin = 20f
+        for (viewport in listOf(Size(360f, 780f), Size(780f, 264f), Size(1200f, 1024f))) {
+            val bounds = aboutPopupTarget(viewport, margin, maximum)
+            assertEquals(Offset(viewport.width / 2, viewport.height / 2), bounds.center)
+            assertEquals(minOf(viewport.width - 2 * margin, maximum.width), bounds.width, 0f)
+            assertEquals(minOf(viewport.height - 2 * margin, maximum.height), bounds.height, 0f)
+        }
+    }
+
+    @Test fun aboutPopupCanShrinkBackToAPartiallyVisibleRow() {
+        val viewport = Size(380f, 740f)
+        val row = Rect(18f, 702f, 362f, 740f)
+        val popup = aboutPopupTarget(viewport, 20f, Size(400f, 248f))
+        val opening = TargetBasedAnimation(ResultOpenSpec, Float.VectorConverter, 0f, 1f)
+        val phase = opening.getValueFromNanos(83_000_000L)
+        val closing = TargetBasedAnimation(ResultCloseSpec, Float.VectorConverter, phase, 0f)
+        assertEquals(row, resultBounds(row, popup, opening.getValueFromNanos(0)))
+        assertEquals(popup, resultBounds(row, popup, opening.getValueFromNanos(opening.durationNanos)))
+        assertEquals(resultBounds(row, popup, phase), resultBounds(row, popup, closing.getValueFromNanos(0)))
+        assertEquals(row, resultBounds(row, popup, closing.getValueFromNanos(closing.durationNanos)))
     }
 
     @Test fun navigationFollowsTabOrderIncludingDirectJumps() {

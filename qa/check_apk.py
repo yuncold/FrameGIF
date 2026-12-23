@@ -19,11 +19,12 @@ BT = SDK / 'build-tools/35.0.0'
 ABIS = {'arm64-v8a': 183, 'x86_64': 62}
 PAGE = 16384
 ANDROID = '{http://schemas.android.com/apk/res/android}'
-APP_ID = 'com.yuncold.framegif'
-PERMISSIONS = {f'android.permission.{p}' for p in [
-    'INTERNET', 'POST_NOTIFICATIONS', 'WAKE_LOCK', 'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_DATA_SYNC',
+APP_NAMESPACE = 'com.yuncold.framegif'
+APP_IDS = {APP_NAMESPACE, 'dev.yuncold.framegif'}
+BASE_PERMISSIONS = {f'android.permission.{p}' for p in [
+    'POST_NOTIFICATIONS', 'WAKE_LOCK', 'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_DATA_SYNC',
     'FOREGROUND_SERVICE_MEDIA_PROCESSING',
-]} | {f'{APP_ID}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'}
+]}
 
 
 def require(condition, evidence):
@@ -31,13 +32,19 @@ def require(condition, evidence):
         raise ValueError(evidence)
 
 
-def verify_manifest(path):
+def verify_permissions(permissions, app_id, source):
+    require('android.permission.INTERNET' not in permissions, f'{source} declares INTERNET permission')
+    expected = BASE_PERMISSIONS | {f'{app_id}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'}
+    require(permissions == expected, (f'{source} permissions differ', permissions ^ expected))
+
+
+def verify_manifest(path, app_id):
     tree = ElementTree.parse(path).getroot()
-    require(tree.get('package') == APP_ID, 'Application ID')
+    require(tree.get('package') == app_id, 'Application ID')
     sdk = tree.find('uses-sdk')
     require(sdk.get(ANDROID + 'minSdkVersion') == '29' and sdk.get(ANDROID + 'targetSdkVersion') == '36', 'SDK')
     permissions = {node.get(ANDROID + 'name') for node in tree if node.tag.startswith('uses-permission')}
-    require(permissions == PERMISSIONS, ('Merged permissions differ', permissions ^ PERMISSIONS))
+    verify_permissions(permissions, app_id, 'Merged manifest')
     app = tree.find('application')
     require(app.get(ANDROID + 'extractNativeLibs') == 'true', 'Install-time native extraction')
     for key in ['allowBackup', 'usesCleartextTraffic']:
@@ -50,12 +57,12 @@ def verify_manifest(path):
     require(app.get(ANDROID + 'icon') == '@mipmap/ic_launcher', 'icon')
     require(app.get(ANDROID + 'theme') == '@style/Theme.FrameGIF', 'theme')
     service, = app.findall('service')
-    require(service.get(ANDROID + 'name') == f'{APP_ID}.queue.ConversionService', 'conversion service')
+    require(service.get(ANDROID + 'name') == f'{APP_NAMESPACE}.queue.ConversionService', 'conversion service')
     require(service.get(ANDROID + 'exported') == 'false', 'service exported')
     require(set(service.get(ANDROID + 'foregroundServiceType').split('|')) == {'dataSync', 'mediaProcessing'}, 'FGS')
     public = [c.get(ANDROID + 'name') for c in app if c.get(ANDROID + 'exported') == 'true' and
               not c.get(ANDROID + 'permission')]
-    require(public == [f'{APP_ID}.MainActivity'], ('Exported components', public))
+    require(public == [f'{APP_NAMESPACE}.MainActivity'], ('Exported components', public))
     print('PASS merged manifest. min 29, target 36, expected permission list, backup exclusions, private service, icon and theme')
 
 
@@ -114,12 +121,31 @@ def verify_zip(apk, expected_abi):
 
 def native(name):
     local = TOOLS / 'native/build-tools' / name
-    return local if local.is_file() else shutil.which(name) or BT / name
+    suffixes = ('', '.exe', '.bat', '.cmd') if os.name == 'nt' else ('',)
+    for candidate in [local.with_name(local.name + suffix) for suffix in suffixes] + [BT / (name + suffix) for suffix in suffixes]:
+        if candidate.is_file():
+            return candidate
+    for suffix in suffixes:
+        found = shutil.which(name + suffix)
+        if found:
+            return found
+    return BT / (name + ('.exe' if os.name == 'nt' else ''))
+
+
+def java_executable():
+    suffix = '.exe' if os.name == 'nt' else ''
+    candidates = []
+    if os.environ.get('JAVA_HOME'):
+        candidates.append(Path(os.environ['JAVA_HOME']) / 'bin' / ('java' + suffix))
+    candidates.append(TOOLS / 'jdk17' / 'bin' / ('java' + suffix))
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return shutil.which('java') or 'java'
 
 
 def verify_signature(apk, expected_cert):
-    java = TOOLS / 'jdk17/bin/java'
-    cmd = [java if java.exists() else 'java', '-jar', BT / 'lib/apksigner.jar', 'verify', '--verbose', '--print-certs']
+    cmd = [java_executable(), '-jar', BT / 'lib/apksigner.jar', 'verify', '--verbose', '--print-certs']
     result = subprocess.check_output([*cmd, apk], text=True)
     # SDK 29+ accepts v3. Default verification can skip the older v2 scheme.
     require(re.search(r'Verified using v3 scheme .*: true', result), result)
@@ -134,15 +160,15 @@ def verify_signature(apk, expected_cert):
         require(certificate[0] == expected_cert.lower(), 'Wrong update signing certificate')
 
 
-def verify_apk(apk, abi, version, code):
+def verify_apk(apk, abi, version, code, app_id):
     subprocess.run([native('zipalign'), '-c', '-P', '16', '4', apk], check=True)
-    dump = subprocess.check_output([native('aapt2'), 'dump', 'badging', apk], text=True)
+    dump = subprocess.check_output([native('aapt2'), 'dump', 'badging', apk], encoding='utf-8')
     require(re.search(r"^(?:minSdkVersion|sdkVersion):'29'$", dump, re.MULTILINE), 'Packaged minimum SDK')
-    for item in [f"package: name='{APP_ID}'", f"versionName='{version}'", f"versionCode='{code}'",
-                 "targetSdkVersion:'36'", f"launchable-activity: name='{APP_ID}.MainActivity'", '帧影 GIF']:
+    for item in [f"package: name='{app_id}'", f"versionName='{version}'", f"versionCode='{code}'",
+                 "targetSdkVersion:'36'", f"launchable-activity: name='{APP_NAMESPACE}.MainActivity'", '帧影 GIF']:
         require(item in dump, ('Missing in packaged manifest', item))
     permissions = set(re.findall(r"^uses-permission[^:]*: name='([^']+)'", dump, flags=re.MULTILINE))
-    require(permissions == PERMISSIONS, ('Packaged permissions differ', permissions ^ PERMISSIONS))
+    verify_permissions(permissions, app_id, 'Packaged manifest')
     print('PASS packaged manifest', ', '.join(sorted(permissions)))
     require('application-debuggable' not in dump, 'Debuggable release')
     verify_zip(apk, abi)
@@ -152,6 +178,8 @@ def verify_apk(apk, abi, version, code):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--abi', choices=ABIS, required=True)
+    parser.add_argument('--application-id', choices=sorted(APP_IDS), default=APP_NAMESPACE,
+                        help='Require the formal or isolated local development application ID')
     parser.add_argument('--certificate', help='Require this public signing certificate SHA-256')
     parser.add_argument('--tag', help='Require the version matching this release tag')
     mode = parser.add_mutually_exclusive_group()
@@ -162,7 +190,7 @@ def main():
     if (args.unsigned or args.manifest_only) and (args.apk or args.certificate):
         parser.error('Signature checks and explicit files require signed mode')
     manifest = ROOT / 'app/build/intermediates/merged_manifests/release/processReleaseManifest'
-    verify_manifest(manifest / args.abi / 'AndroidManifest.xml')
+    verify_manifest(manifest / args.abi / 'AndroidManifest.xml', args.application_id)
     if args.manifest_only:
         return
     out = ROOT / 'app/build/outputs/apk/release'
@@ -179,7 +207,7 @@ def main():
     else:
         apk = args.apk or ROOT / 'dist' / f'FrameGIF-{version}-{args.abi}.apk'
         verify_signature(apk, args.certificate)
-    verify_apk(apk, args.abi, version, output['versionCode'])
+    verify_apk(apk, args.abi, version, output['versionCode'], args.application_id)
 
 
 if __name__ == '__main__':

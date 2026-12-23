@@ -60,7 +60,8 @@ internal fun StudioScreen(
     cancelImport: () -> Unit,
     showTasks: () -> Unit,
     showHistory: () -> Unit,
-    preview: (ConversionTask) -> Unit,
+    preview: (ConversionTask, ResultOrigin) -> Unit,
+    selectedId: String?,
 ) {
     val active = state.tasks.filter { it.active }
     LazyColumn(
@@ -129,7 +130,10 @@ internal fun StudioScreen(
         if (state.history.isNotEmpty()) {
             item("recent") { SectionTitle("最近作品", "查看全部", showHistory) }
             items(state.history.take(3), key = { "result-${it.id}" }) { result ->
-                ResultRow(result, onOpen = { preview(result) }, modifier = Modifier.animateItem())
+                ResultRow(
+                    result, onOpen = { preview(result, it) }, modifier = Modifier.animateItem(),
+                    hidden = result.id == selectedId,
+                )
             }
         } else if (!state.importing && state.videos.isEmpty()) {
             item("hint") {
