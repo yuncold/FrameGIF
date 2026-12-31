@@ -35,11 +35,21 @@ FrameGifSafCallback av_get_saf_open(void) { return framegif_open; }
 FrameGifSafCallback av_get_saf_close(void) { return framegif_close; }
 C
 
-# Keep the complete built-in video decoder section, including legacy MOV/AVI
-# codecs. AV1, text-mode video and some MediaCodec decoders follow it.
+# Start from built-in video decoders, including legacy MOV/AVI codecs.
+# Some MediaCodec decoders and AV1 follow the audio section.
 video=$(sed '/\/\* audio codecs \*\//,$d' libavcodec/allcodecs.c |
     sed -n 's/^extern const FFCodec ff_\(.*\)_decoder;$/\1/p' | paste -sd, -)
-video+=,av1,bintext,xbin,idf,av1_mediacodec,hevc_mediacodec,mpeg4_mediacodec,vp8_mediacodec,vp9_mediacodec
+video+=,av1,av1_mediacodec,hevc_mediacodec,mpeg4_mediacodec,vp8_mediacodec,vp9_mediacodec
+# Exclude standalone image/game formats that have no mapping in the allowed
+# demuxers or their MOV, RIFF, NUT and Matroska codec tables. Do not compare
+# decoder names alone: e.g. eightbps, zero12v and flv use different codec IDs.
+unused=anm,ansi,argo,avs,bethsoftvid,bfi,bink,bmv_video,c93,cdgraphics,cdxl,cri,dds,dfa,dsicinvideo,dxa
+unused+=,eacmv,eamad,eatgq,eatgv,eatqi,escape124,gdv,gem,hnm4_video,idcin,iff_ilbm,interplay_video,ipu
+unused+=,jv,mdec,mmvideo,mobiclip,motionpixels,msp2,mvc1,mvc2,nuv,paf_video,pam,pbm,pcx,pdv,pfm,pgm,pgmyuv
+unused+=,pgx,phm,photocd,pictor,ppm,psd,ptx,qoi,rl2,roq,sanm,sga,simbiosis_imx,smacker,sunrast,thp
+unused+=,tiertexseqvideo,tmv,txd,vb,vbn,vmdvideo,vqa,wbmp,xan_wc3,xbm,xpm,xwd,yop
+# A few audio-only codecs are listed in the same source section.
+unused+=,comfortnoise,dvaudio,eightsvx_exp,eightsvx_fib,rka,s302m,speex
 inputs=mov,matroska,avi,flv,live_flv,mpegps,mpegvideo,mpegts,asf,ogg,rm,mxf,dv,nut,ivf,h264,hevc,av1,obu,gif,apng,flac,image_png_pipe
 filters=fps,tpad,trim,crop,scale,setsar,setpts,settb,split,palettegen,paletteuse,reverse,concat,format,null
 # ffmpeg CLI inserts these automatically for display matrices and stream trim.
@@ -50,12 +60,12 @@ filters+=,transpose,hflip,vflip,rotate,aformat,anull,atrim
     --enable-version3 --enable-shared --disable-static --enable-pic --disable-programs \
     --disable-doc --disable-autodetect --disable-network --disable-everything \
     --enable-small --enable-lto --disable-debug --enable-pthreads --enable-zlib \
-    --enable-jni --enable-mediacodec --enable-decoder="$video" --enable-encoder=gif,png \
+    --enable-jni --enable-mediacodec --enable-decoder="$video" --disable-decoder="$unused" --enable-encoder=gif,png \
     --enable-demuxer="$inputs" --enable-muxer=gif,image2 --enable-filter="$filters" \
     --enable-parsers --enable-bsf=h264_mp4toannexb,hevc_mp4toannexb,extract_extradata,av1_frame_merge,vp9_superframe_split \
-    --enable-protocol=file --extra-cflags="-ffunction-sections -fdata-sections" \
-    --extra-ldflags="-Wl,-z,max-page-size=16384 -Wl,--gc-sections -Wl,--icf=safe"
-for required in H264_DECODER HEVC_DECODER AV1_DECODER VP9_DECODER GIF_DECODER PNG_DECODER \
+    --enable-protocol=file --extra-cflags="-ffunction-sections -fdata-sections -fno-unwind-tables -fno-asynchronous-unwind-tables" \
+    --extra-ldflags="-Wl,-z,max-page-size=16384 -Wl,--gc-sections -Wl,--icf=safe -Wl,--pack-dyn-relocs=android"
+for required in FFV1_DECODER FLV_DECODER MPEG4_DECODER PRORES_DECODER THEORA_DECODER H264_DECODER HEVC_DECODER AV1_DECODER VP9_DECODER GIF_DECODER PNG_DECODER \
                 GIF_ENCODER PNG_ENCODER IMAGE_PNG_PIPE_DEMUXER LIVE_FLV_DEMUXER TRANSPOSE_FILTER \
                 TPAD_FILTER PALETTEGEN_FILTER PALETTEUSE_FILTER; do
     grep -qx "#define CONFIG_$required 1" config_components.h || { echo "Missing $required"; exit 1; }
