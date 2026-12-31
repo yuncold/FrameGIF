@@ -81,7 +81,60 @@ def verify_lib(blob, abi, name):
     return loads
 
 
+def native_links(blob):
+    """Read ELF64 section links without invoking a host-architecture linker."""
+    start, = struct.unpack_from('<Q', blob, 40)
+    size, count = struct.unpack_from('<HH', blob, 58)
+    sections = [struct.unpack_from('<IIQQQQIIQQ', blob, start + i * size) for i in range(count)]
+    needed, provided, required = set(), set(), set()
+    for _, kind, _, _, offset, length, link, _, _, stride in sections:
+        if kind not in (6, 11):  # SHT_DYNAMIC, SHT_DYNSYM
+            continue
+        strings = sections[link][4]
+
+        def string(index):
+            pos = strings + index
+            return blob[pos:blob.index(b'\0', pos)].decode('ascii')
+
+        for pos in range(offset, offset + length, stride):
+            if kind == 6:
+                tag, value = struct.unpack_from('<qQ', blob, pos)
+                if tag == 1:  # DT_NEEDED
+                    needed.add(string(value))
+            else:
+                index, binding, visibility, section = struct.unpack_from('<IBBH', blob, pos)
+                if index and (binding >> 4) in (1, 2) and visibility & 3 in (0, 3):
+                    if section:
+                        provided.add(string(index))
+                    elif binding >> 4 == 1:
+                        required.add(string(index))
+    require(needed and provided, 'Missing dynamic tables')
+    return needed, provided, required
+
+
+def verify_native_links(links):
+    platform = {'libandroid.so', 'libc.so', 'libdl.so', 'liblog.so', 'libm.so', 'libmediandk.so', 'libz.so'}
+    for name, (needed, _, imports) in links.items():
+        missing = needed - links.keys() - platform
+        require(not missing, (name, 'Missing native libraries', missing))
+        seen, exports = set(), set()
+        pending = list(needed - platform)
+        while pending:
+            dep = pending.pop()
+            if dep in seen:
+                continue
+            seen.add(dep)
+            deps, symbols, _ = links[dep]
+            exports.update(symbols)
+            pending.extend(deps - platform)
+        unresolved = {s for s in imports if s.startswith(('av_', 'avcodec_', 'avformat_', 'avfilter_',
+                      'avdevice_', 'avpriv_', 'avutil_', 'avio_', 'swr_', 'sws_', 'swresample_', 'swscale_'))} - exports
+        require(not unresolved, (name, 'Unresolved FFmpeg symbols', unresolved))
+    print('PASS native dependency closure and FFmpeg imports')
+
+
 def verify_zip(apk, expected_abi):
+    links = {}
     libraries = set()
     required = {'classes.dex', 'resources.arsc', 'AndroidManifest.xml', 'assets/NOTICE.txt',
                 'assets/LGPL-3.0.txt', 'assets/GPL-3.0.txt', 'assets/BSD-3-Clause.txt'}
@@ -110,11 +163,14 @@ def verify_zip(apk, expected_abi):
             libraries.add(short)
             # Compressed .so files are extracted on install. ELF segments still need 16 KiB alignment.
             require(entry.compress_type == zipfile.ZIP_DEFLATED, ('Uncompressed native lib', name))
-            total += verify_lib(z.read(entry), abi, name)
+            blob = z.read(entry)
+            total += verify_lib(blob, abi, name)
+            links[short] = native_links(blob)
     expected = {'libffmpegkit.so', 'libffmpegkit_abidetect.so', 'libavcodec.so', 'libavdevice.so', 'libavfilter.so',
-                'libavformat.so', 'libavutil.so', 'libc++_shared.so', 'libswresample.so', 'libswscale.so'}
+                'libavformat.so', 'libavutil.so', 'libswresample.so', 'libswscale.so'}
     expected.add('libandroidx.graphics.path.so')
     require(expected == libraries, (expected_abi, expected ^ libraries))
+    verify_native_links(links)
     print(f'PASS {expected_abi}, {len(libraries)} compressed shared libraries')
     print(f'PASS {total} PT_LOAD segments, ELF alignment >= 16 KiB with matching offsets')
 

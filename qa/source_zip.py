@@ -10,7 +10,14 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 WRAPPER_SHA = '81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f'
+BINARY_SHA = {
+    'app/libs/framegif-ffmpegkit-8.1.9.aar': '99275ffb1850aa823997ce32e9e61a06b300879cb8dcfff9d8f18fb8ce8c4390',
+    'app/src/androidTest/assets/rotated.mp4': 'db62ba4b510078ad6db8a5a486931eeb65e695e38baf4313e2215e4ccfbcf436',
+}
 FILES = {
+    *BINARY_SHA,
+    '.github/workflows/ffmpeg.yml', '.github/workflows/native-smoke.yml',
+    'tools/ffmpeg/build.sh', 'tools/ffmpeg/package_aar.py',
     '.gitignore', 'LICENSE', 'README.md', 'build.gradle', 'settings.gradle', 'app/build.gradle', 'gradle.properties',
     'app/proguard-rules.pro', '.github/workflows/ci.yml', '.github/workflows/release.yml',
     'docs/screenshots/home.webp', 'docs/screenshots/trim.webp', 'docs/screenshots/quality.webp',
@@ -22,6 +29,7 @@ FILES = {
     'docs/ffmpeg/GPL-3.0.txt', 'docs/ffmpeg/LGPL-3.0.txt',
 }
 SOURCES = {
+    'app/src/androidTest/java/com/yuncold/framegif/qa/NativeSmoke.kt',
     'app/src/main/AndroidManifest.xml', 'app/src/main/java/com/yuncold/framegif/MainActivity.kt',
     'app/src/main/java/com/yuncold/framegif/engine/GifEngine.kt', 'app/src/main/java/com/yuncold/framegif/engine/GifCommands.kt',
     'app/src/main/java/com/yuncold/framegif/queue/ConversionService.kt', 'app/src/main/java/com/yuncold/framegif/ui/Theme.kt',
@@ -42,7 +50,9 @@ def contents():
             raise ValueError('Link in source tree: ' + str(relative))
         if path.is_dir():
             continue
-        if (relative.parts[2] not in ('main', 'test') or any(p.startswith('.') for p in relative.parts)
+        if relative.as_posix() in BINARY_SHA:
+            continue
+        if (relative.parts[2] not in ('main', 'test', 'androidTest') or any(p.startswith('.') for p in relative.parts)
                 or path.suffix not in ('.xml', '.kt', '.java', '.png', '.webp')):
             raise ValueError('Review additional source: ' + str(relative))
         names.add(relative.as_posix())
@@ -56,7 +66,10 @@ def contents():
         data = path.read_bytes()
         if relative.endswith('.jar') and digest(data) != WRAPPER_SHA:
             raise ValueError('Gradle Wrapper SHA-256 does not match pinned 8.13')
-        if path.suffix not in ('.jar', '.png', '.webp'):
+        if relative in BINARY_SHA:
+            if digest(data) != BINARY_SHA[relative]:
+                raise ValueError('Unexpected binary checksum: ' + relative)
+        elif path.suffix not in ('.jar', '.png', '.webp'):
             text = data.decode('utf-8')
             if re.search(r'-{5}BEGIN\s+[^\r\n]*PRIVATE KEY-{5}|(?:storePassword|keyPassword|apiKey)\s*[=:]\s*\S', text, re.I):
                 raise ValueError('Review possible secret in ' + relative)

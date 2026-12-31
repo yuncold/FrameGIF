@@ -10,10 +10,13 @@ android {
 
     defaultConfig {
         applicationId 'com.yuncold.framegif'
+        testInstrumentationRunner 'com.yuncold.framegif.qa.NativeSmoke'
         minSdk 29
         targetSdk 36
-        versionCode 8
-        versionName '1.0.4'
+        versionCode 9
+        versionName '1.0.5'
+        // The app ships Chinese UI strings. Keep Android's default fallback resources.
+        resourceConfigurations += ['zh']
     }
 
     splits {
@@ -40,7 +43,7 @@ android {
         jniLibs {
             // Deliver compressed libraries. Android extracts the selected ABI on install.
             useLegacyPackaging = true
-            keepDebugSymbols += ['**/*.so'] // Already stripped and aligned by the upstream build.
+            keepDebugSymbols += ['**/*.so'] // The prebuilt libraries are stripped and aligned already.
         }
         resources.merges += ['META-INF/LICENSE*', 'META-INF/NOTICE*']
     }
@@ -70,6 +73,8 @@ dependencies {
     implementation 'androidx.compose.material:material-icons-core:1.7.8'
     implementation 'androidx.compose.material3:material3:1.5.0-alpha08'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
-    implementation 'dev.ffmpegkit-maintained:ffmpeg-kit-min:8.1.9'
+    implementation files('libs/framegif-ffmpegkit-8.1.9.aar')
+    // File dependencies do not import the upstream Maven POM.
+    implementation 'com.arthenica:smart-exception-java:0.2.1'
     testImplementation 'junit:junit:4.13.2'
 }
