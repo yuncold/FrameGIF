@@ -1,0 +1,50 @@
+name: FFmpeg libraries
+
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths: ['tools/ffmpeg/build.sh', '.github/workflows/ffmpeg.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    env:
+      ABI: ${{ matrix.abi }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare the Android toolchain
+        run: |
+          if ! command -v nasm >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y nasm
+          fi
+          if [[ ! -d "$ANDROID_HOME/ndk/27.2.12479018" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018"
+          fi
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - name: Build FFmpeg from the pinned source archive
+        run: |
+          curl --fail --location --retry 4 --retry-all-errors -o ffmpeg.tar.xz https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz
+          bash tools/ffmpeg/build.sh ffmpeg.tar.xz build/native "$ABI"
+          cd build/native
+          cp "$ABI/config_components.h" "jni/$ABI/"
+          cd "jni/$ABI"
+          sha256sum *.so > SHA256SUMS
+      - name: Upload shared libraries and component list
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ffmpeg-${{ matrix.abi }}
+          path: build/native/jni/${{ matrix.abi }}/
+          if-no-files-found: error
+          retention-days: 7
