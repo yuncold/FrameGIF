@@ -51,10 +51,10 @@
 
 适用于 Android 10 及以上的 64 位设备。**大多数手机和平板请选择 ARM64**，只安装与你的设备匹配的一份 APK。
 
-| 设备 | 架构 | 安装包 |
-| --- | --- | --- |
-| Android 手机、平板和 ARM 模拟器 | `arm64-v8a` | [下载 ARM64 版](https://github.com/yuncold/FrameGIF/releases/download/v1.0.4/FrameGIF-1.0.4-arm64-v8a.apk) |
-| x86_64 安卓模拟器和兼容设备 | `x86_64` | [下载 x86_64 版](https://github.com/yuncold/FrameGIF/releases/download/v1.0.4/FrameGIF-1.0.4-x86_64.apk) |
+| 设备 | 架构 | 安装包 | 下载大小 |
+| --- | --- | --- | ---: |
+| Android 手机、平板和 ARM 模拟器 | `arm64-v8a` | [下载 ARM64 版](https://github.com/yuncold/FrameGIF/releases/download/v1.0.5/FrameGIF-1.0.5-arm64-v8a.apk) | 4.56 MB |
+| x86_64 安卓模拟器和兼容设备 | `x86_64` | [下载 x86_64 版](https://github.com/yuncold/FrameGIF/releases/download/v1.0.5/FrameGIF-1.0.5-x86_64.apk) | 4.80 MB |
 
 正式签名包由本仓库的 [GitHub Releases](https://github.com/yuncold/FrameGIF/releases) 发布。已有用户可直接覆盖安装。各版本的发布说明和 SHA-256 校验值见对应发布页。
 
@@ -68,11 +68,11 @@
 
 ## 版本信息与离线使用
 
-当前正式版为 **1.0.4**，支持 Android 10 及以上。旧版正式包可直接覆盖更新，应用数据与已导出的作品保持不变。
+当前正式版为 **1.0.5**，支持 Android 10 及以上。可直接覆盖安装旧版正式包，保留原有数据和作品。应用不申请联网权限，导入、剪辑和导出都在本机完成。
 
 ## 从源码构建
 
-准备 JDK 17、Android SDK Platform 36 和 Build Tools 35.0.0。项目自带 Gradle 8.13 Wrapper。
+准备 JDK 17、Android SDK Platform 36 和 Build Tools 35.0.0。项目自带 Gradle 8.13 Wrapper 和预编译转码库，构建 APK 无需另装 NDK 或 FFmpeg。
 
 ```sh
 git clone https://github.com/yuncold/FrameGIF.git
@@ -94,4 +94,4 @@ Copyright © 2026 yuncold
 
 FrameGIF 采用 [GNU General Public License v3.0 only](LICENSE)（`GPL-3.0-only`）。应用内可在「设置 → 开源许可 → FrameGIF 项目」查看许可全文。
 
-本项目使用 Kotlin、Jetpack Compose、Material 3 和 [FFmpegKit Min](https://repo.maven.apache.org/maven2/dev/ffmpegkit-maintained/ffmpeg-kit-min/8.1.9/)。第三方组件保留各自的许可，详见[组件声明与重新链接说明](docs/ffmpeg/NOTICE.txt)、[LGPL v3](docs/ffmpeg/LGPL-3.0.txt) 和 [BSD 三条款](docs/ffmpeg/BSD-3-Clause.txt)。
+本项目使用 Kotlin、Jetpack Compose、Material 3 和 [FFmpegKit Min](https://repo.maven.apache.org/maven2/dev/ffmpegkit-maintained/ffmpeg-kit-min/8.1.9/)，转码库由[构建脚本](tools/ffmpeg/build.sh)基于 [FFmpeg 8.1.4](https://ffmpeg.org/releases/) 编译。第三方组件保留各自的许可，详见[组件声明与重新链接说明](docs/ffmpeg/NOTICE.txt)、[LGPL v3](docs/ffmpeg/LGPL-3.0.txt) 和 [BSD 三条款](docs/ffmpeg/BSD-3-Clause.txt)。
