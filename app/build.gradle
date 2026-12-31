@@ -13,7 +13,7 @@ android {
         testInstrumentationRunner 'com.yuncold.framegif.qa.NativeSmoke'
         minSdk 29
         targetSdk 36
-        versionCode 9
+        versionCode 10
         versionName '1.0.5'
         // The app ships Chinese UI strings. Keep Android's default fallback resources.
         resourceConfigurations += ['zh']

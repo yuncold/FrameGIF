@@ -8,6 +8,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,8 +21,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -29,15 +34,25 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -47,7 +62,7 @@ import com.yuncold.framegif.engine.CropRect
 import com.yuncold.framegif.engine.GifSettings
 import com.yuncold.framegif.queue.ImportedVideo
 import com.yuncold.framegif.ui.Settle
-import kotlin.math.roundToLong
+import kotlin.math.abs
 
 @Composable
 internal fun SourcePreview(
@@ -117,7 +132,6 @@ internal fun SourcePreview(
 
 @Composable
 private fun PreviewTransport(player: SourcePlayer, duration: Long, gif: Boolean) {
-    val pos = player.position
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -126,20 +140,81 @@ private fun PreviewTransport(player: SourcePlayer, duration: Long, gif: Boolean)
         FilledIconButton(onClick = player::toggle, enabled = player.mode != PreviewMode.LOADING) {
             PlayPauseIcon(player.playing)
         }
-        Slider(
-            value = (pos.toDouble() / duration).toFloat().coerceIn(0f, 1f),
-            onValueChange = { player.seek((it * duration.toDouble()).roundToLong(), dragging = true) },
-            onValueChangeFinished = player::finishScrub,
-            modifier = Modifier.weight(1f),
-        )
+        PreviewSlider(player, duration, Modifier.weight(1f))
         Column(horizontalAlignment = Alignment.End) {
-            Text(clock(pos), style = MaterialTheme.typography.labelLarge)
+            PreviewTime(player, duration)
             Text(
-                if (gif) "GIF ${clock(duration)}" else "原片 ${clock(duration, false)}",
+                remember(duration, gif) { if (gif) "GIF ${clock(duration)}" else "原片 ${clock(duration, false)}" },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.labelSmall,
             )
         }
+    }
+}
+
+@Composable
+private fun PreviewTime(player: SourcePlayer, duration: Long) {
+    // Timestamp changes must never resize the weighted slider, even across the hour boundary.
+    val style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val width = remember(duration, style, measurer, density) {
+        with(density) { measurer.measure(clock(duration), style, softWrap = false).size.width.toDp() }
+    }
+    Text(clock(player.position), Modifier.width(width), style = style, textAlign = TextAlign.End, maxLines = 1)
+}
+
+private val PreviewThumbWidth = 4.dp
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PreviewSlider(player: SourcePlayer, duration: Long, modifier: Modifier) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    var dragged by remember(player) { mutableStateOf<Float?>(null) }
+    Box(modifier) {
+        // Retain the Material track, keyboard controls and accessibility actions.
+        Slider(
+            value = displayedPreviewFraction(player.position, duration, dragged),
+            onValueChange = { player.seek(previewPositionAtFraction(it, duration)) },
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = "预览进度" },
+            interactionSource = remember { MutableInteractionSource() },
+            thumb = {
+                Box(Modifier.size(PreviewThumbWidth, 44.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(50)))
+            },
+        )
+        // This sibling owns touch input exclusively. Keep geometry stable for the entire gesture.
+        Box(Modifier.matchParentSize().pointerInput(player, duration, rtl) {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                val drag = PreviewDrag(size.width, PreviewThumbWidth.roundToPx(), rtl, 1.25.dp.toPx())
+                val tap = drag.fractionAt(down.position.x)
+                try {
+                    while (true) {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        if (change.isConsumed) break
+                        if (!change.pressed) {
+                            if (dragged == null) player.seek(previewPositionAtFraction(tap, duration))
+                            change.consume()
+                            break
+                        }
+                        if (dragged == null) {
+                            val delta = change.position - down.position
+                            if (abs(delta.y) > viewConfiguration.touchSlop && abs(delta.y) > abs(delta.x)) break
+                            if (abs(delta.x) < viewConfiguration.touchSlop) continue
+                        }
+                        change.consume()
+                        val target = drag.fractionAt(change.position.x)
+                        if (target != dragged) {
+                            dragged = target
+                            player.seek(previewPositionAtFraction(target, duration), dragging = true)
+                        }
+                    }
+                } finally {
+                    if (dragged != null) player.finishScrub()
+                    dragged = null
+                }
+            }
+        })
     }
 }
 

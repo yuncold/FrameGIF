@@ -40,7 +40,8 @@
 ## 特性
 
 - **GIF 二次编辑**　从文件选择器导入动图，或在作品预览里点「再次编辑」。视频和 GIF 可以一起编辑，导出会生成新文件。
-- **截取与裁剪**　拖动进度条预览原片，点起止时间精确到毫秒。可自由裁剪，也可锁定比例并指定输出尺寸。
+- **预览与截取**　拖动预览进度条时，指针跟随手指移动，时间显示保持固定宽度。用下方双手柄选取片段，点起止时间可精确到毫秒。
+- **画面裁剪**　可自由裁剪，也可锁定比例并指定输出尺寸。
 - **播放效果**　支持正放、倒放和往返，速度可调至 0.1–8 倍，循环次数由你决定。
 - **画质与体积**　提供小体积、均衡、高清三档预设。可按目标体积自动压缩，也可手动调整帧率、色数、调色板和抖动算法。
 - **批量制作**　多份素材可以共用一套输出参数，各自保留截取范围与构图。队列支持后台转换、取消和重试。
@@ -53,7 +54,7 @@
 
 | 设备 | 架构 | 安装包 | 下载大小 |
 | --- | --- | --- | ---: |
-| Android 手机、平板和 ARM 模拟器 | `arm64-v8a` | [下载 ARM64 版](https://github.com/yuncold/FrameGIF/releases/download/v1.0.5/FrameGIF-1.0.5-arm64-v8a.apk) | 4.56 MB |
+| Android 手机、平板和 ARM 模拟器 | `arm64-v8a` | [下载 ARM64 版](https://github.com/yuncold/FrameGIF/releases/download/v1.0.5/FrameGIF-1.0.5-arm64-v8a.apk) | 4.57 MB |
 | x86_64 安卓模拟器和兼容设备 | `x86_64` | [下载 x86_64 版](https://github.com/yuncold/FrameGIF/releases/download/v1.0.5/FrameGIF-1.0.5-x86_64.apk) | 4.80 MB |
 
 正式签名包由本仓库的 [GitHub Releases](https://github.com/yuncold/FrameGIF/releases) 发布。已有用户可直接覆盖安装。各版本的发布说明和 SHA-256 校验值见对应发布页。
