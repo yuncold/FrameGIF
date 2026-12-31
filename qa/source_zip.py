@@ -11,8 +11,11 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 WRAPPER_SHA = '81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f'
 BINARY_SHA = {
-    'app/libs/framegif-ffmpegkit-8.1.9.aar': '99275ffb1850aa823997ce32e9e61a06b300879cb8dcfff9d8f18fb8ce8c4390',
+    'app/libs/framegif-ffmpegkit-8.1.9.aar': 'daf252676292055a130e4d734259d69e9760cf3cf0b63fb15578142894e548a4',
+    'app/src/androidTest/assets/camera.mp4': 'b45bfa2b3938d61945a6d59f8ff6f2cffb843517419f1a692735a34d890f467a',
     'app/src/androidTest/assets/rotated.mp4': 'db62ba4b510078ad6db8a5a486931eeb65e695e38baf4313e2215e4ccfbcf436',
+    'app/src/androidTest/assets/screen.webm': '58538f40d0df9bc7e99cea01c74d6ef4e508a2a1ca7ec982f876ffc7d646cc75',
+    'app/src/androidTest/assets/transparent.gif': 'c04b4c70fec0a367edbff4b9a5133a4d1b4e4a25ce45b11bde550e48b98ebb06',
 }
 FILES = {
     *BINARY_SHA,
